@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -132,7 +133,10 @@ class WikiSearchCliTests(unittest.TestCase):
             [sys.executable, str(SCRIPT)] + args,
             cwd=str(self.root),
             capture_output=True,
-            text=True,
+            # The text output contains "—"; pin both ends to UTF-8 so the
+            # result does not depend on the platform's locale encoding.
+            encoding="utf-8",
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
         )
 
     def test_no_matches_on_empty_wiki(self):

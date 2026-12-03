@@ -78,3 +78,22 @@ jobs:
           git diff --name-only --diff-filter=AM -z "${{ steps.base.outputs.sha }}" HEAD -- "$root/" \
             | grep -zvE "^$root/(CLAUDE|README|AGENTS)\.md$|^$root/_templates/" \
             | xargs -0 -r python3 scripts/privacy_preflight.py --quiet
+
+  # Many owners keep their wiki on Windows. Run the tooling tests and lint
+  # there too, with Git for Windows' default core.autocrlf=true checkout.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tooling tests
+        env:
+          WIKI_TEMPLATE_CHECKS: ${{ github.event.repository.is_template }}
+        run: python -m unittest discover -s tests -v
+
+      - name: Wiki lint
+        run: python scripts/wiki_lint.py --wiki-root wiki --format text
