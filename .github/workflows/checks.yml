@@ -96,4 +96,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Wiki lint
-        run: python scripts/wiki_lint.py --wiki-root wiki --format text
+        shell: bash
+        run: |
+          root="$(python -c 'import json; print(json.load(open("wiki.config.json"))["wiki_root"])')"
+          python scripts/wiki_lint.py --wiki-root "$root" --format text

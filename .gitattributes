@@ -1,5 +1,9 @@
-# Check text out with LF on every platform. The privacy allowlist binds an
-# entry to a file's exact sha256, and the pre-commit hook is POSIX sh; with
-# Git for Windows' default core.autocrlf=true, a CRLF checkout would change
-# every hash and could break the hook.
+# Check text out with LF on every platform. The pre-commit hook is POSIX sh;
+# with Git for Windows' default core.autocrlf=true, a CRLF checkout breaks it.
 * text=auto eol=lf
+
+# Raw sources are stored and checked out byte for byte, never normalized: the
+# schema keeps them verbatim, and the privacy allowlist and transcript ledgers
+# bind to each file's exact sha256. A CRLF transcript stays CRLF everywhere.
+# If you rename wiki_root in wiki.config.json, rename this path too.
+wiki/raw/** -text
