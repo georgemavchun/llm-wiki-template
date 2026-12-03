@@ -4,8 +4,8 @@
 Scans the wiki tree for the mechanically-checkable rules in ``wiki/CLAUDE.md``:
 required frontmatter, enum values, page-type-vs-directory agreement, size caps,
 broken wikilinks, duplicate slugs, dangling raw source references, index
-membership and duplicates, leaked frontmatter, orphan pages, staleness, and
-leftover template placeholders. It never edits anything; it only reports.
+membership and duplicates, leaked frontmatter, orphan pages, staleness,
+leftover template placeholders, and dated claims (``wiki_claims.py``). It never edits anything; it only reports.
 
 Python 3.9+ standard library only.
 """
@@ -19,6 +19,12 @@ import json
 from pathlib import Path
 import re
 import sys
+
+try:
+    import wiki_claims
+except ImportError:  # imported from outside scripts/
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import wiki_claims
 
 
 # --------------------------------------------------------------------------
@@ -79,6 +85,7 @@ ERROR_KEYS = (
     "missing_index_entries",
     "duplicate_index_entries",
     "frontmatter_leaked_into_body",
+    "invalid_claims",
     "config_invalid",
 )
 
@@ -89,6 +96,7 @@ WARNING_KEYS = (
     "stale_pending_review",
     "cold_pages",
     "template_placeholders",
+    "claims_need_review",
 )
 
 
@@ -779,6 +787,18 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
                 inbox_files.append(_relative(wiki_root, path))
     inbox_files.sort()
 
+    claim_documents = {_relative(wiki_root, page.path): texts[page.path] for page in pages}
+    claims, errors["invalid_claims"] = wiki_claims.read_claims(claim_documents, today)
+    claim_states = {state: 0 for state in wiki_claims.STATES}
+    if not errors["invalid_claims"]:
+        for row in wiki_claims.snapshot(claims, today):
+            claim_states[row["state"]] += 1
+            if row["review"]:
+                warnings["claims_need_review"].append(
+                    {"path": row["path"], "line": row["line"], "claim": row["ref"], "reasons": row["review"]}
+                )
+    claim_info = {"total": len(claims), **claim_states}
+
     directory_counts = {}
     for page in pages:
         directory = str(page.path.parent.relative_to(wiki_root).as_posix())
@@ -825,6 +845,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
         "inbox_files": inbox_files,
         "scale": scale,
         "last_log_entry": last_log_entry,
+        "claims": claim_info,
     }
 
     return {
@@ -878,6 +899,7 @@ def _config_error_report(wiki_root: Path, config_path: Path, reason: str) -> dic
             "directories": [],
         },
         "last_log_entry": None,
+        "claims": {"total": 0, **{state: 0 for state in wiki_claims.STATES}},
     }
     return {
         "caps": {
@@ -976,6 +998,8 @@ def format_text(report: dict, today: date) -> str:
         f"(shard index at {scale['shard_index_at_pages']}, "
         f"search step at {scale['search_step_at_pages']})"
     )
+    if "claims" in info:
+        lines.append(f"- Claims: {json.dumps(info['claims'], sort_keys=True)}")
     last_log_entry = info.get("last_log_entry")
     lines.append(f"- Last log entry: {last_log_entry if last_log_entry else 'none'}")
 
