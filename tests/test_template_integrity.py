@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import subprocess
 import sys
@@ -80,6 +81,13 @@ class ShippedWikiTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_placeholders_present_for_bootstrap(self):
+        # A copy that has run bootstrap has, by design, no placeholders left.
+        # The template's own CI sets WIKI_TEMPLATE_CHECKS=true, so there a
+        # template that lost every placeholder still fails instead of skipping.
+        texts = {rel: (REPO / rel).read_text(encoding="utf-8") for rel in PLACEHOLDER_FILES}
+        bootstrapped = not any("{{OWNER_NAME}}" in t or "{{START_DATE}}" in t for t in texts.values())
+        if bootstrapped and os.environ.get("WIKI_TEMPLATE_CHECKS") != "true":
+            self.skipTest("bootstrap has already filled the placeholders in this copy")
         for relative in PLACEHOLDER_FILES:
             with self.subTest(file=relative):
                 text = (REPO / relative).read_text(encoding="utf-8")

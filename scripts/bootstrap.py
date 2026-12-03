@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -44,6 +45,19 @@ def _git_user_name(repo_root: Path) -> str | None:
         return None
     name = result.stdout.strip()
     return name or None
+
+
+def _run_python(args: list[str], repo_root: Path) -> subprocess.CompletedProcess:
+    """Run a child Python with UTF-8 I/O on both ends, whatever the locale."""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    return subprocess.run(
+        [sys.executable, *args],
+        cwd=repo_root,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
 
 
 def _parse_unittest_summary(text: str) -> str:
@@ -108,7 +122,10 @@ def step_hooks(repo_root: Path, is_git: bool, skip: bool) -> tuple[str, str]:
         ["git", "config", "--get", "core.hooksPath"], cwd=repo_root, capture_output=True, text=True
     )
     already_set = current.returncode == 0 and current.stdout.strip() == "scripts/hooks"
-    already_exec = hook_path.exists() and (hook_path.stat().st_mode & 0o111) == 0o111
+    # Windows has no executable bit; Git for Windows runs the hook through sh regardless.
+    already_exec = hook_path.exists() and (
+        os.name == "nt" or (hook_path.stat().st_mode & 0o111) == 0o111
+    )
 
     if already_set and already_exec:
         return "already", "core.hooksPath already scripts/hooks; pre-commit already executable"
@@ -155,12 +172,7 @@ def step_lint(repo_root: Path, wiki_root_name: str) -> tuple[str, str]:
     if not lint_script.exists():
         return "skipped", "scripts/wiki_lint.py not present yet"
     try:
-        result = subprocess.run(
-            [sys.executable, str(lint_script), "--wiki-root", wiki_root_name, "--brief"],
-            cwd=repo_root,
-            capture_output=True,
-            text=True,
-        )
+        result = _run_python([str(lint_script), "--wiki-root", wiki_root_name, "--brief"], repo_root)
     except Exception as exc:
         return "skipped", f"could not run wiki_lint.py ({type(exc).__name__})"
     output = (result.stdout or result.stderr).strip()
@@ -175,12 +187,7 @@ def step_tests(repo_root: Path, skip: bool) -> tuple[str, str, bool]:
     tests_dir = repo_root / "tests"
     if not tests_dir.is_dir():
         return "skipped", "no tests/ directory", True
-    result = subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-    )
+    result = _run_python(["-m", "unittest", "discover", "-s", "tests"], repo_root)
     summary = _parse_unittest_summary(result.stderr or result.stdout)
     ok = result.returncode == 0
     return ("done" if ok else "failed"), summary, ok
@@ -222,7 +229,10 @@ def main(argv: list[str] | None = None) -> int:
     status, msg = step_python_version()
     print(f"[{status}] python-version: {msg}")
     if status == "failed":
-        overall_ok = False
+        # Stop before touching any file: a later run with a newer interpreter
+        # must find the copy exactly as shipped.
+        print("Nothing was changed. Re-run with Python 3.9 or newer (on Windows, for example: py -3.12 scripts/bootstrap.py).")
+        return 1
 
     status, msg, is_git = step_git_repo(repo_root)
     print(f"[{status}] git-repo: {msg}")
