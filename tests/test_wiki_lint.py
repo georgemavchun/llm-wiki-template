@@ -571,6 +571,62 @@ class TemplatePlaceholdersTest(WikiLintTestCase):
         self.assertEqual(findings, [])
 
 
+class DatedClaimsTest(WikiLintTestCase):
+    def _claims_page(self, *lines: str) -> None:
+        body = "\n# Procedure\n\nThe review moved. See [[decision]].\n\n```wiki-claims\n" + "\n".join(lines) + "\n```\n"
+        self.fixture.add_page("sources/decision.md", page_type="source", body="\n# Decision\n\nSee [[procedure]].\n")
+        self.fixture.add_page("concepts/procedure.md", page_type="concept", body=body)
+        self.fixture.append_index_bullet("decision")
+        self.fixture.append_index_bullet("procedure")
+
+    @staticmethod
+    def _claim(identifier: str, **extra) -> str:
+        record = {
+            "id": identifier, "text": "The team reviews weekly.", "confidence": "medium",
+            "evidence": ["decision"], "valid_from": "2026-01-01", "confirmed_on": "2026-01-01", **extra,
+        }
+        return json.dumps(record)
+
+    def test_invalid_claim_is_an_error_at_its_line(self):
+        self._claims_page(self._claim("weekly", evidence=["missing-page"]))
+        report = self.fixture.report(date(2026, 2, 1))
+        findings = report["errors"]["invalid_claims"]
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["path"], "concepts/procedure.md")
+        self.assertEqual(findings[0]["line"], 16)
+        self.assertIn("missing-page", findings[0]["detail"])
+        self.assertEqual(report["warnings"]["claims_need_review"], [])
+        self.assertEqual(self.fixture.run_cli("--today", "2026-02-01").returncode, 2)
+
+    def test_claims_due_for_review_are_warnings_on_the_lint_date(self):
+        self._claims_page(self._claim("weekly", review_on="2026-03-01"), self._claim("other", confidence="low"))
+        before = self.fixture.report(date(2026, 2, 1))
+        self.assertEqual(before["errors"]["invalid_claims"], [])
+        self.assertEqual(
+            [(w["claim"], w["reasons"]) for w in before["warnings"]["claims_need_review"]],
+            [("procedure#other", ["low_confidence"])],
+        )
+        after = self.fixture.report(date(2026, 3, 1))
+        self.assertEqual(
+            [(w["claim"], w["reasons"]) for w in after["warnings"]["claims_need_review"]],
+            [("procedure#other", ["low_confidence"]), ("procedure#weekly", ["review_due"])],
+        )
+        self.assertEqual(after["info"]["claims"], {"total": 2, "future": 0, "current": 2, "superseded": 0, "expired": 0})
+
+    def test_claim_confirmed_after_the_lint_date_is_an_error(self):
+        self._claims_page(self._claim("weekly", confirmed_on="2026-02-02"))
+        details = [f["detail"] for f in self.fixture.report(date(2026, 2, 1))["errors"]["invalid_claims"]]
+        self.assertEqual(details, ["confirmed_on is in the future"])
+
+    def test_text_output_lists_claim_findings(self):
+        self._claims_page(self._claim("weekly", review_on="2026-01-15"))
+        result = self.fixture.run_cli("--today", "2026-02-01")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("### claims_need_review", result.stdout)
+        self.assertIn("procedure#weekly", result.stdout)
+        self.assertIn("- Claims:", result.stdout)
+
+
 class NestedPagesTest(WikiLintTestCase):
     def test_nested_page_is_discovered_under_its_family(self):
         self.fixture.add_page(
