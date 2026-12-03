@@ -4,6 +4,7 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+- CI: `actions/checkout@v7` and `actions/setup-python@v7`, which run on Node 24; the v4/v5 pins ran on deprecated Node 20.
 - `bootstrap.py` stops before changing any file when Python is older than 3.9, instead of reporting the failure and carrying on.
 - The test suite passes in a bootstrapped copy: the bootstrap tests restore placeholders in their fixture, and the shipped-placeholder check skips in a copy (the template's CI keeps it strict via `WIKI_TEMPLATE_CHECKS`). Before, every copy's first bootstrap run and its CI reported 6 failures.
 - Windows: `.gitattributes` checks text out with LF so the POSIX hook works on every platform, and stores `wiki/raw/` byte for byte (`-text`) so raw sources stay verbatim and their allowlist and ledger hashes match everywhere, CRLF files included; tests write sources byte-exact and read child output as UTF-8; the hook step reports `[already]` on a re-run; CI runs the tests and lint on `windows-latest`.
