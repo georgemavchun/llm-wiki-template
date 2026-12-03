@@ -1,0 +1,5 @@
+# Check text out with LF on every platform. The privacy allowlist binds an
+# entry to a file's exact sha256, and the pre-commit hook is POSIX sh; with
+# Git for Windows' default core.autocrlf=true, a CRLF checkout would change
+# every hash and could break the hook.
+* text=auto eol=lf

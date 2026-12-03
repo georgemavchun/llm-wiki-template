@@ -43,7 +43,7 @@ class PrivacyPreflightUnitTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "clean.md"
             text = "Ada: We reviewed the onboarding workflow.\n"
-            path.write_text(text, encoding="utf-8")
+            path.write_bytes(text.encode("utf-8"))
             record = privacy_preflight.scan_file(str(path))
         self.assertEqual(record["status"], "pass")
         self.assertEqual(record["findings"], [])
@@ -52,7 +52,7 @@ class PrivacyPreflightUnitTest(unittest.TestCase):
     def test_scan_file_blocked_has_no_matched_value_in_findings(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "secret.md"
-            path.write_text("Password: correcthorsebattery\n", encoding="utf-8")
+            path.write_bytes("Password: correcthorsebattery\n".encode("utf-8"))
             record = privacy_preflight.scan_file(str(path))
         self.assertEqual(record["status"], "blocked")
         self.assertEqual(
@@ -67,7 +67,7 @@ class PrivacyPreflightUnitTest(unittest.TestCase):
     def test_scan_file_skips_empty_file(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "empty.md"
-            path.write_text("   \n", encoding="utf-8")
+            path.write_bytes("   \n".encode("utf-8"))
             record = privacy_preflight.scan_file(str(path))
         self.assertEqual(record["status"], "skipped")
         self.assertNotIn("source", record)
@@ -100,7 +100,7 @@ class PrivacyPreflightCliTest(unittest.TestCase):
 
     def write_file(self, tmp_dir, name, text):
         path = Path(tmp_dir) / name
-        path.write_text(text, encoding="utf-8")
+        path.write_bytes(text.encode("utf-8"))
         return path
 
     def assert_blocked_without_value(self, text: str, sensitive_value: str, reason_code: str):
@@ -443,7 +443,7 @@ class AllowlistTests(unittest.TestCase):
                 ],
             )
             source = project / "wiki" / "raw" / "team-call.md"
-            source.write_text(text, encoding="utf-8")
+            source.write_bytes(text.encode("utf-8"))
             result = self.run_cli(str(source), "--format", "json", cwd=str(project))
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = json.loads(result.stdout)
@@ -471,7 +471,7 @@ class AllowlistTests(unittest.TestCase):
                 ],
             )
             source = project / "wiki" / "raw" / "team-call.md"
-            source.write_text(text, encoding="utf-8")
+            source.write_bytes(text.encode("utf-8"))
             result = self.run_cli(str(source), "--format", "json", cwd=str(project))
         self.assertEqual(result.returncode, 2, result.stderr)
         payload = json.loads(result.stdout)
@@ -492,7 +492,7 @@ class AllowlistTests(unittest.TestCase):
                 ],
             )
             source = project / "wiki" / "raw" / "team-call.md"
-            source.write_text(text, encoding="utf-8")
+            source.write_bytes(text.encode("utf-8"))
             result = self.run_cli(str(source), "--format", "json", cwd=str(project))
         self.assertEqual(result.returncode, 2, result.stderr)
         payload = json.loads(result.stdout)
@@ -512,7 +512,7 @@ class AllowlistTests(unittest.TestCase):
                 ],
             )
             source = project / "wiki" / "raw" / "team-call.md"
-            source.write_text(text, encoding="utf-8")
+            source.write_bytes(text.encode("utf-8"))
             result = self.run_cli(str(source), "--format", "json", cwd=str(project))
         self.assertEqual(result.returncode, 2, result.stderr)
         payload = json.loads(result.stdout)
@@ -534,7 +534,7 @@ class AllowlistTests(unittest.TestCase):
                 ],
             )
             source = project / "wiki" / "raw" / "team-call.md"
-            source.write_text(text, encoding="utf-8")
+            source.write_bytes(text.encode("utf-8"))
             result = self.run_cli(
                 str(source), "--format", "json", "--no-allowlist", cwd=str(project)
             )
@@ -549,7 +549,7 @@ class AllowlistTests(unittest.TestCase):
             text = "This is off the record.\n"
             # No wiki.config.json anywhere near the source file.
             source = Path(elsewhere) / "note.md"
-            source.write_text(text, encoding="utf-8")
+            source.write_bytes(text.encode("utf-8"))
 
             allowlist_path = Path(project_tmp) / "custom-allowlist.json"
             allowlist_path.write_text(
@@ -574,9 +574,9 @@ class AllowlistTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             project = self._project(tmp_dir, allowlist_entries=None)
             allowlist_path = project / "wiki" / "privacy-allowlist.json"
-            allowlist_path.write_text("{not valid json", encoding="utf-8")
+            allowlist_path.write_bytes("{not valid json".encode("utf-8"))
             source = project / "wiki" / "raw" / "team-call.md"
-            source.write_text("This is off the record.\n", encoding="utf-8")
+            source.write_bytes("This is off the record.\n".encode("utf-8"))
             result = self.run_cli(str(source), "--format", "json", cwd=str(project))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(str(allowlist_path.resolve()), result.stderr)
@@ -596,7 +596,7 @@ class AllowlistTests(unittest.TestCase):
                 encoding="utf-8",
             )
             source = project / "wiki" / "raw" / "team-call.md"
-            source.write_text("This is off the record.\n", encoding="utf-8")
+            source.write_bytes("This is off the record.\n".encode("utf-8"))
             result = self.run_cli(str(source), "--format", "json", cwd=str(project))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(str(allowlist_path.resolve()), result.stderr)
