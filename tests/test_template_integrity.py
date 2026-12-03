@@ -102,6 +102,13 @@ class ShippedWikiTest(unittest.TestCase):
         ).stdout.strip()
         self.assertEqual(tracked, "")
 
+    def test_raw_sources_are_never_line_ending_normalized(self):
+        # The allowlist and transcript ledgers bind to a raw file's exact
+        # sha256; git must store and check raw sources out byte for byte.
+        root = load_config()["wiki_root"]
+        lines = (REPO / ".gitattributes").read_text(encoding="utf-8").splitlines()
+        self.assertIn(f"{root}/raw/** -text", lines)
+
     def test_index_and_log_have_expected_shape(self):
         index = (REPO / "wiki" / "INDEX.md").read_text(encoding="utf-8")
         for heading in ("## Sources", "## Entities", "## Concepts", "## Synthesis"):
