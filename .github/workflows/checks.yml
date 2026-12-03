@@ -29,6 +29,10 @@ jobs:
           python-version: "3.12"
 
       - name: Tooling tests
+        env:
+          # "true" only in the template repository itself: copies have run
+          # bootstrap, so the shipped-placeholder check does not apply to them.
+          WIKI_TEMPLATE_CHECKS: ${{ github.event.repository.is_template }}
         run: python3 -m unittest discover -s tests -v
 
       - name: Wiki lint

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "bootstrap.py"
@@ -13,9 +16,22 @@ SCRIPT = REPO_ROOT / "scripts" / "bootstrap.py"
 PLACEHOLDER_FILES = ("wiki/CLAUDE.md", "wiki/LOG.md", "README.md", "CUSTOMIZATIONS.md")
 
 
+def _has_placeholder(text: str) -> bool:
+    return "{{OWNER_NAME}}" in text or "{{START_DATE}}" in text
+
+
 def _copy_template(dest: Path) -> None:
+    """Copy the repository into ``dest`` as a not-yet-bootstrapped template.
+
+    In a copy that has already been bootstrapped (any wiki made from the
+    template), the placeholder files carry the owner's name instead of
+    placeholders. Give the fixture minimal placeholder files then, so the
+    bootstrap tests exercise a fresh copy wherever the suite runs.
+    """
     for item in REPO_ROOT.iterdir():
-        if item.name in (".git", "__pycache__"):
+        # .staging is gitignored scratch space a copy may already hold
+        # unvetted material in; a fresh template has none.
+        if item.name in (".git", "__pycache__", ".staging"):
             continue
         target = dest / item.name
         if item.is_dir():
@@ -24,6 +40,10 @@ def _copy_template(dest: Path) -> None:
             )
         else:
             shutil.copy(item, target)
+    for rel in PLACEHOLDER_FILES:
+        path = dest / rel
+        if path.exists() and not _has_placeholder(path.read_text(encoding="utf-8")):
+            path.write_text("Owner: {{OWNER_NAME}}\nStarted: {{START_DATE}}\n", encoding="utf-8")
 
 
 def _run(args, cwd: Path, stdin_text: str = ""):
@@ -203,6 +223,32 @@ class BootstrapOwnerResolutionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         text = (self.root / "wiki" / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("Grace Hopper", text)
+
+
+class BootstrapOldPythonTests(unittest.TestCase):
+    def test_old_python_stops_before_changing_anything(self):
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+        root = Path(tempdir.name)
+        _copy_template(root)
+        before = {rel: (root / rel).read_text(encoding="utf-8") for rel in PLACEHOLDER_FILES}
+
+        sys.path.insert(0, str(SCRIPT.parent))
+        self.addCleanup(sys.path.remove, str(SCRIPT.parent))
+        import bootstrap
+
+        out = io.StringIO()
+        with mock.patch.object(
+            bootstrap, "step_python_version", return_value=("failed", "python 3.8.10 is older than the required 3.9")
+        ), contextlib.redirect_stdout(out):
+            code = bootstrap.main(["--owner", "X", "--yes", "--skip-tests", "--repo", str(root)])
+
+        self.assertEqual(code, 1)
+        self.assertIn("[failed] python-version", out.getvalue())
+        self.assertNotIn("placeholders:", out.getvalue())
+        for rel, text in before.items():
+            self.assertEqual((root / rel).read_text(encoding="utf-8"), text, rel)
+        self.assertFalse((root / ".staging").exists())
 
 
 class BootstrapRepoFlagTests(unittest.TestCase):
