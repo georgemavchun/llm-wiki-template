@@ -165,7 +165,7 @@ Full detail: [../.claude/skills/wiki-share/SKILL.md](../.claude/skills/wiki-shar
 | `scripts/raw_move.py` | `admit`: rescan a cleared source from `wiki/raw/inbox/` or `.staging/` and move it into `wiki/raw/`, never overwriting; `block`: move a blocked inbox file to `.staging/blocked/`. A shell `mv` cannot do either: Claude Code applies the `Edit(./wiki/raw/**)` deny rule to it | `0` moved, `2` blocked by the scan, `1` refused |
 | `scripts/validate_privacy_ledger.py` | Validate a transcript classification ledger against its source's hash and line count | `0` valid, `2` invalid, `3` valid but contains quarantine, `1` could not run |
 | `scripts/hooks/guard_write.py` | Claude Code `PreToolUse` hook: blocks writes under `wiki/raw/` and writes that trip the scanner | `0` allow, `2` block; an internal error exits `1` (non-blocking) |
-| `scripts/hooks/after_write.py` | Claude Code `PostToolUse` hook: after a write to `wiki/LOG.md`, runs lint and gives the agent the error counts per key, never page paths or text | always `0`; a lint failure is reported to the agent |
+| `scripts/hooks/after_write.py` | Claude Code `PostToolUse` hook: after a write to `wiki/LOG.md` (a file tool, or a shell redirect or `tee` into it), runs lint and gives the agent the error counts per key, never page paths or text | always `0`; a lint failure is reported to the agent |
 | `scripts/hooks/session_start.py` | Claude Code `SessionStart` hook: prints the wiki status brief | always `0` |
 | `scripts/hooks/pre-commit` | git hook: staging-area check, raw add-only check, scanner, optional gitleaks | `0` ok, `1` blocked |
 
