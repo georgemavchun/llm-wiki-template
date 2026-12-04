@@ -113,7 +113,7 @@ def run(payload: dict) -> int:
         print(
             "guard_write: {rel} is under {root}/raw/, which is add-only. "
             "Stage the file in .staging/, run python3 scripts/privacy_preflight.py "
-            "on it, then mv it into {root}/raw/.".format(rel=rel, root=wiki_root),
+            "on it, then move it with python3 scripts/raw_move.py admit <file>.".format(rel=rel, root=wiki_root),
             file=sys.stderr,
         )
         return 2

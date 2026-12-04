@@ -67,4 +67,4 @@ jobs:
             inbox files" whose body lists files ingested, pages created and
             touched, anything flagged for review, and any blocked file.
           claude_args: |
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(python3 scripts/*),Bash(mv wiki/raw/inbox/*),Bash(git *),Bash(gh pr create*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(python3 scripts/*),Bash(git *),Bash(gh pr create*)"
