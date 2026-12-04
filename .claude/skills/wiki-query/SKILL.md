@@ -19,12 +19,14 @@ Answer from the wiki, citing pages, and be honest about what the wiki does not k
 From the index, pick one to five pages. When the index is long (roughly 150 pages or more) or the question spans topics, run
 
 ```bash
-python3 scripts/wiki_search.py "<key terms>" --top 10
+python3 scripts/wiki_search.py "<the question as asked>" --variant "<other wording>" --top 10
 ```
 
-or delegate the search to the `wiki-scout` subagent, which returns a ranked candidate list without loading pages into this conversation.
+Search matches words, so a page is found only through words it shares with the query. Pass the question in its original language, plus one to three `--variant` wordings whenever the pages may use other words: a translation into the language the pages are written in, synonyms, an abbreviation spelled out. `term*` matches every word that starts with `term`, which helps with inflected languages; `--type concept` limits results to one page family. Each hit lists its signals (`bm25` keywords, `exact` title or slug, `link` one wikilink away from a keyword hit) and, in `--format json`, the line numbers that match.
 
-If nothing looks relevant, the wiki has a gap. Say so before consulting `wiki/raw/`, and consult raw only if the user wants that.
+Or delegate the search to the `wiki-scout` subagent, which returns a ranked candidate list without loading pages into this conversation.
+
+If nothing looks relevant, try other wordings and the index before calling it a gap. Then say the wiki has a gap before consulting `wiki/raw/`, and consult raw only if the user wants that.
 
 ### 2. Read the candidates
 
