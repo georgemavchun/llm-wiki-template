@@ -52,15 +52,17 @@ A typical first run looks like this:
 Wiki: 0 pages (0 sources, 0 entities, 0 concepts, 0 synthesis) · 0 errors · 0 warnings · 1 file in raw/inbox
 Last log: [2026-09-10] bootstrap | wiki created from llm-wiki-template
 [done] lint: ran wiki_lint.py --brief
-[done] tests: 210 tests passed
+[done] tests: 310 tests passed
 
 Next steps
-  1. Open Claude Code here
+  1. Open Claude Code here and trust the folder when it asks
   2. Say "ingest the inbox"
   3. Then "lint the wiki"
 ```
 
 If `tests` reports `[failed]` or `lint` shows errors, stop and read the output before going further. Do not build on a broken copy.
+
+The first time you open Claude Code in the folder, it asks whether you trust it. Say yes: until you do, Claude Code ignores the `permissions` in `.claude/settings.json`, so the agent has to ask before every script it runs. The hooks run either way.
 
 ## What the status line looks like
 
@@ -149,7 +151,7 @@ Open the `wiki/` folder, not the repository root, as an Obsidian vault. The grap
 | Problem | What is happening | What to do |
 |---|---|---|
 | A commit was blocked by the pre-commit hook | One of the checks in "First commit" above failed | Read the message and fix the cause: unstage `.staging/`, handle the flagged content, or record a scanner false positive in the allowlist (see [privacy.md](privacy.md)). Use `WIKI_ALLOW_RAW_CHANGE=1` only for an authorized raw-file redaction. `git commit --no-verify` skips every check and leaves no record; keep it for a broken hook. |
-| A write was blocked while the agent was editing | `guard_write.py` refused a write under `wiki/raw/`, or content that tripped the scanner | Do not ask the agent to work around it. If it is a false positive on ordinary content, say so and let it rephrase. If the target was `wiki/raw/`, the fix is always to stage, scan, then move the file, never to edit it in place. |
+| A write was blocked while the agent was editing | `guard_write.py` refused a write under `wiki/raw/`, or content that tripped the scanner | Do not ask the agent to work around it. If it is a false positive on ordinary content, say so and let it rephrase. If the target was `wiki/raw/`, the fix is always to stage, scan, then move the file with `scripts/raw_move.py admit`, never to edit it in place. |
 | A source was blocked at ingest ("preflight blocked") | `privacy_preflight.py` exited `2` | Read the category and reason code the agent reports, never the value. Decide: retain as-is (a false positive, recorded in the allowlist), redact and retain, keep a sanitized extract, or keep only a pointer. Exit `1` means the scan itself failed to run; fix that first. |
 | Tests fail right after bootstrap | Something in your environment differs from the template's assumptions | Read the failing test names. A common cause is an old Python; check `python3 --version` again. |
 | Placeholders like `{{OWNER_NAME}}` are still visible | Bootstrap has not run, or ran before you answered the owner prompt | Run `python3 scripts/bootstrap.py --owner "Your Name"` again; it is safe to repeat. |
