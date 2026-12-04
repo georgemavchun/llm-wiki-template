@@ -32,17 +32,17 @@ python3 scripts/privacy_preflight.py <file> --format json
 
 For a transcript, build the classification ledger now and validate it (`validate_privacy_ledger.py`, exit `0` required; exit `3` is a block, exit `2` is a correction loop, not a question for the user).
 
-**When a source is blocked** (scanner exit `2` or ledger exit `3`) and it sits in `wiki/raw/inbox/`, move it out of the repository's tracked area before reporting: `mkdir -p .staging/blocked && mv wiki/raw/inbox/<file> .staging/blocked/`. The hooks cannot classify content; a blocked file left in the inbox would be committed by the next `git add -A`. Tell the owner where the file is. It stays there until the owner decides.
+**When a source is blocked** (scanner exit `2` or ledger exit `3`) and it sits in `wiki/raw/inbox/`, move it out of the repository's tracked area before reporting: `python3 scripts/raw_move.py block wiki/raw/inbox/<file>` moves it to `.staging/blocked/`. The hooks cannot classify content; a blocked file left in the inbox would be committed by the next `git add -A`. Tell the owner where the file is. It stays there until the owner decides.
 
 ### 2. Place the source
 
 Choose the slug: kebab-case ASCII, descriptive, stable (`2026-09-10-vendor-security-review`). Date-prefix dated material with the source date, not today.
 
 ```bash
-mv wiki/raw/inbox/<file> wiki/raw/<slug>.<ext>      # or: mv .staging/<slug>.<ext> wiki/raw/
+python3 scripts/raw_move.py admit wiki/raw/inbox/<file> <slug>.<ext>   # or: admit .staging/<slug>.<ext>
 ```
 
-Never use a file tool to write into `wiki/raw/`; a hook blocks it. Only cleared files move there.
+The script scans the exact bytes again (honouring the allowlist for the destination) and moves the file only when they are clear: exit `0` moved, `2` blocked (handle as in step 1), `1` refused, for example because the destination already exists. Never use a file tool or a shell `mv` to write into `wiki/raw/`; Claude Code's permission rules and a hook refuse both. Only cleared files move there.
 
 ### 3. Read the source in full
 

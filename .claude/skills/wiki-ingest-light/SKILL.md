@@ -35,7 +35,7 @@ Exit `0` → continue. Exit `2` → write nothing; report category, reason and l
 ### 2. Place it
 
 ```bash
-mv .staging/<name>.md wiki/raw/<name>.md
+python3 scripts/raw_move.py admit .staging/<name>.md
 ```
 
 The raw file is the record for a fragment; there is no `sources/` page.
