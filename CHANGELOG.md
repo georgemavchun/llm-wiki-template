@@ -4,6 +4,7 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+- Hash-bound review receipts and a review queue. A page checked against its sources gets a receipt in `LOG.md`, `<!-- wiki-review YYYY-MM-DD <page> <sha256> -->`, which renews its cold-page timer for that exact version only. `scripts/wiki_review.py` prints receipts and ranks the pages to review next; lint flags malformed receipts (error) and change language on pages without dated claims (warning). New skill `wiki-review`. Schema: a **Review** workflow, the `review` log entry, and the rule that a check which changes nothing is a receipt, not an `updated` bump; copies merge these by hand.
 - Dated claims and typed links. A page can record a fact that changes over time as a `wiki-claims` block: effective date, evidence, confidence, and `supersedes` / `contradicts` / `uses` / `depends_on` links. `scripts/wiki_claims.py` reports each claim's state on any date and the claims due for review; `wiki_lint.py` reports invalid records as errors and due reviews as warnings. Contract: `docs/claims.md`. Schema: new "Dated claims" section in `wiki/CLAUDE.md`; copies merge it by hand.
 - CI: `actions/checkout@v7` and `actions/setup-python@v7`, which run on Node 24; the v4/v5 pins ran on deprecated Node 20.
 - `bootstrap.py` stops before changing any file when Python is older than 3.9, instead of reporting the failure and carrying on.
