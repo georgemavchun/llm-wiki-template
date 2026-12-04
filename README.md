@@ -70,6 +70,7 @@ llm-wiki-template/
 ├── scripts/
 │   ├── wiki_lint.py  wiki_search.py  wiki_claims.py  wiki_review.py  new_page.py  bootstrap.py
 │   ├── privacy_preflight.py  validate_privacy_ledger.py
+│   ├── git_stage_hunks.py  ingest_claim.py   parallel sessions
 │   └── hooks/  pre-commit  guard_write.py  session_start.py
 ├── tests/                    unittest, standard library only
 ├── docs/                     onboarding, privacy, skills, customizing, design, claims, faq
