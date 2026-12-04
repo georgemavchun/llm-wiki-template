@@ -41,6 +41,7 @@ List the signals, where each goes (existing page vs new), and what you skipped a
 - Frontmatter: `reliability: medium` unless the conversation verified the claim against sources; `sources: ["conversation:YYYY-MM-DD"]` plus any wiki pages the conversation drew on; `sensitivity` per the schema.
 - Opinions stay attributed: "Owner's view (as of YYYY-MM-DD): …", never "X is true".
 - Date time-bound facts.
+- A decision or practice that replaces an earlier one, or will be asked about by date later: record it as a dated claim beside the prose ([docs/claims.md](../../../docs/claims.md)) with `evidence: ["conversation:YYYY-MM-DD"]`, and `supersedes` the claim it replaces. Set `review_on` when the decision names a date to revisit it.
 
 ### 5. Index, log, verify
 

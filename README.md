@@ -68,11 +68,11 @@ llm-wiki-template/
 │       ├── wiki-crystallize/  wiki-query/  wiki-lint/
 │       └── wiki-evolve/  wiki-share/  (references/sensitivity-taxonomy.md)
 ├── scripts/
-│   ├── wiki_lint.py  wiki_search.py  new_page.py  bootstrap.py
+│   ├── wiki_lint.py  wiki_search.py  wiki_claims.py  new_page.py  bootstrap.py
 │   ├── privacy_preflight.py  validate_privacy_ledger.py
 │   └── hooks/  pre-commit  guard_write.py  session_start.py
 ├── tests/                    unittest, standard library only
-├── docs/                     onboarding, privacy, skills, customizing, design, faq
+├── docs/                     onboarding, privacy, skills, customizing, design, claims, faq
 ├── .github/workflows/        checks.yml  inbox-drainer.yml
 └── wiki/
     ├── CLAUDE.md  README.md  INDEX.md  LOG.md

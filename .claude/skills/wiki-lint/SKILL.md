@@ -17,7 +17,7 @@ python3 scripts/wiki_lint.py --wiki-root wiki --format text
 
 Exit `0` no errors, `2` errors present, `1` the scan could not run (fix that first; the report is incomplete without it). Add `--format json` when you need the structured data.
 
-The script checks everything mechanically checkable — required frontmatter and enum values, page type versus directory, hard and soft caps, broken wikilinks, duplicate slugs, dangling raw references, index membership and duplicates, leaked frontmatter, template placeholders, orphans, stale low-reliability pages, stale Pending Review sections, cold pages, inbox backlog, page counts, reliability and sensitivity distributions, and scale-threshold proximity.
+The script checks everything mechanically checkable — required frontmatter and enum values, page type versus directory, hard and soft caps, broken wikilinks, duplicate slugs, dangling raw references, index membership and duplicates, leaked frontmatter, template placeholders, orphans, stale low-reliability pages, stale Pending Review sections, cold pages, inbox backlog, page counts, reliability and sensitivity distributions, and scale-threshold proximity. It also validates dated claims (`invalid_claims` errors) and lists current claims with a review reason (`claims_need_review` warnings); for those, open the claim and its evidence and propose a confirmation, a replacement or a resolution, following [docs/claims.md](../../../docs/claims.md). `python3 scripts/wiki_claims.py --review` gives the same list in detail.
 
 ### 2. Judgment checks
 

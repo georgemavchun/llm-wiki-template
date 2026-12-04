@@ -79,7 +79,7 @@ Say: "what do we know about X", "what does the wiki say about Y", "according to 
 Inputs: your question.
 Writes: nothing, unless you agree to file the synthesis as a page.
 Never: synthesizes from raw sources when wiki pages already exist; hides a contradiction between two pages; auto-files an answer.
-Runs: `scripts/wiki_search.py` once the index is large, or the `wiki-scout` subagent; `scripts/new_page.py` and `scripts/wiki_lint.py --brief` only if you choose to file.
+Runs: `scripts/wiki_search.py` once the index is large, or the `wiki-scout` subagent; `scripts/wiki_claims.py` for a question about a past date or a fact that changes; `scripts/new_page.py` and `scripts/wiki_lint.py --brief` only if you choose to file.
 
 > You: "what does the wiki say about the LLM wiki pattern"
 > Agent: reads the index, opens the relevant pages, answers with `[[slug]]` citations, offers to file the synthesis.
@@ -136,8 +136,9 @@ Full detail: [../.claude/skills/wiki-share/SKILL.md](../.claude/skills/wiki-shar
 
 | Script | Purpose | Exit codes |
 |---|---|---|
-| `scripts/wiki_lint.py` | Deterministic health check: frontmatter, enums, caps, broken links, index membership, staleness, placeholders | `0` clean, `2` errors, `1` could not run |
+| `scripts/wiki_lint.py` | Deterministic health check: frontmatter, enums, caps, broken links, index membership, staleness, placeholders, dated claims | `0` clean, `2` errors, `1` could not run |
 | `scripts/wiki_search.py` | BM25 keyword search over wiki content pages | `0` always |
+| `scripts/wiki_claims.py` | Dated claims: validate `wiki-claims` records, report each claim's state on a date and the claims due for review ([claims.md](claims.md)) | `0` valid, `2` invalid records, `1` could not run |
 | `scripts/new_page.py` | Scaffold a page from its family's template | `0` created, `1` page exists or input invalid |
 | `scripts/bootstrap.py` | Idempotent first-run setup | `0` every mandatory step succeeded, `1` otherwise |
 | `scripts/privacy_preflight.py` | Scan files or stdin for quarantine-tier content, never printing the match | `0` pass, `2` blocked, `1` could not run |

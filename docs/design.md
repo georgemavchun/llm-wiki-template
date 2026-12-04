@@ -52,7 +52,7 @@ The preflight scanner is a pattern matcher. It cannot see free-text sensitive co
 
 A wiki maintained by repeated summarization can drift: each re-summary is a chance to lose a qualifier or flatten a nuance. The mitigation here is structural, not a promise: surgical edits (change the section that changed, never rewrite a whole page) and keeping the source page as the place a faithful, less-compressed account lives, so a drifted downstream page can always be checked against it.
 
-There are no typed links between pages (every link is a plain `[[slug]]`, with no relationship type) and no vector search; `wiki_search.py` is keyword-based (BM25). Both are plausible additions once a wiki is large enough that an index and keyword search stop being sufficient, which the pattern this template builds on estimates at a few hundred pages.
+Typed links exist only on dated claims ([claims.md](claims.md)): a claim can `supersede`, `contradict`, `use` or `depend on` another, and `wiki_claims.py` resolves them by date. Ordinary page links are plain `[[slug]]` with no relationship type, and search does not follow typed links yet. There is no vector search; `wiki_search.py` is keyword-based (BM25). Typed-link traversal in search and vector search are plausible additions once a wiki is large enough that an index and keyword search stop being sufficient, which the pattern this template builds on estimates at a few hundred pages.
 
 ## Roadmap
 

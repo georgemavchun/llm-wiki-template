@@ -30,6 +30,14 @@ If nothing looks relevant, the wiki has a gap. Say so before consulting `wiki/ra
 
 Read each page in full. Note `reliability: low` pages, `## Pending Review` items and `sensitivity: restricted` pages.
 
+If a candidate page has a `wiki-claims` block and the question is about a fact that changes, or about a past date, resolve the claims on that date (omit `--as-of` for today):
+
+```bash
+python3 scripts/wiki_claims.py --page <slug> --as-of YYYY-MM-DD
+```
+
+Answer from the `current` claim, follow `Replaced by` to the newer one, and report a claim's review reasons (`low_confidence`, `review_due`, `conflict`, `parallel_replacements`) when they bear on the answer. The date selects when an assertion applied; what was known on that date is in the sources and git history.
+
 ### 3. Answer
 
 - Cite every load-bearing claim: `[[slug]]`.
