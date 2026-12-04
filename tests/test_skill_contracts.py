@@ -26,6 +26,7 @@ EXPECTED_SKILLS = {
     "wiki-crystallize",
     "wiki-query",
     "wiki-lint",
+    "wiki-review",
     "wiki-evolve",
     "wiki-share",
 }
@@ -188,7 +189,7 @@ class SkillContractTest(unittest.TestCase):
 
     def test_schema_workflow_outline_matches_skills(self):
         schema = (REPO / "wiki" / "CLAUDE.md").read_text(encoding="utf-8")
-        for heading in ("Ingest", "Ingest-light", "Ingest-meetings", "Crystallize", "Query", "Lint", "Evolve", "Share"):
+        for heading in ("Ingest", "Ingest-light", "Ingest-meetings", "Crystallize", "Query", "Lint", "Review", "Evolve", "Share"):
             self.assertIn(f"**{heading}**", schema)
 
 

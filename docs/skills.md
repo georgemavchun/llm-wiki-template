@@ -100,6 +100,22 @@ Runs: `scripts/wiki_lint.py`.
 
 Full detail: [../.claude/skills/wiki-lint/SKILL.md](../.claude/skills/wiki-lint/SKILL.md).
 
+## wiki-review
+
+For: checking pages against their sources and recording that they are still right.
+Say: "work through the review queue", "recheck the cold pages", "is this page still right", "resolve the pending reviews".
+Inputs: `scripts/wiki_review.py queue`, or the pages you name.
+Writes: surgical edits where the evidence moved (dated claims for changes of state); one `wiki/LOG.md` entry with a receipt per reviewed page, `<!-- wiki-review YYYY-MM-DD <page> <sha256> -->`.
+Never: writes a receipt for a page it did not check against its sources; bumps `updated` for a check that changed nothing; edits `wiki/raw/`.
+Runs: `scripts/wiki_review.py queue` and `receipt`; `scripts/wiki_lint.py --brief` to verify.
+
+> You: "work through the review queue"
+> Agent: shows the top five pages and why, checks the ones you pick against their sources, proposes any edits, then logs a receipt for each page that is right.
+
+A receipt binds the review to the page's exact bytes: it renews the cold-page timer for that version and acknowledges its change language. Any later edit changes the hash, so the next lint treats the page by its `updated` date again.
+
+Full detail: [../.claude/skills/wiki-review/SKILL.md](../.claude/skills/wiki-review/SKILL.md).
+
 ## wiki-evolve
 
 For: reviewing the wiki's own rules, templates and structure, not its content.
@@ -136,8 +152,9 @@ Full detail: [../.claude/skills/wiki-share/SKILL.md](../.claude/skills/wiki-shar
 
 | Script | Purpose | Exit codes |
 |---|---|---|
-| `scripts/wiki_lint.py` | Deterministic health check: frontmatter, enums, caps, broken links, index membership, staleness, placeholders, dated claims | `0` clean, `2` errors, `1` could not run |
+| `scripts/wiki_lint.py` | Deterministic health check: frontmatter, enums, caps, broken links, index membership, staleness (renewed by review receipts), placeholders, dated claims, change language without claims | `0` clean, `2` errors, `1` could not run |
 | `scripts/wiki_search.py` | BM25 keyword search over wiki content pages | `0` always |
+| `scripts/wiki_review.py` | `receipt <page>`: print a review receipt bound to the page's SHA-256; `queue`: rank the pages lint says need review | `0` ok, `1` could not run or not a content page |
 | `scripts/wiki_claims.py` | Dated claims: validate `wiki-claims` records, report each claim's state on a date and the claims due for review ([claims.md](claims.md)) | `0` valid, `2` invalid records, `1` could not run |
 | `scripts/new_page.py` | Scaffold a page from its family's template | `0` created, `1` page exists or input invalid |
 | `scripts/bootstrap.py` | Idempotent first-run setup | `0` every mandatory step succeeded, `1` otherwise |
