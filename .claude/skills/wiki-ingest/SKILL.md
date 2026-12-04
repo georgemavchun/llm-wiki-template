@@ -86,6 +86,7 @@ For each entity or concept the source touches:
 - **Existing page**: surgical `Edit` adding a dated section that cites the source inline (`From [[<source-slug>]]: …`). Add the source to `sources:` in frontmatter. Bump `updated:`.
 - **No page yet**: apply lazy creation. Create it only if the topic already appears on another page or this mention is substantial. Otherwise note it on the closest existing page. Scaffold with `new_page.py`.
 - **Contradiction** with an existing claim: do not pick a side. Add both under `## Pending Review` on the affected page and name the conflict.
+- **A fact that changes over time** (a decision, a policy, a configuration, a practice) with an effective date the source states: also record it as a dated claim beside the prose ([docs/claims.md](../../../docs/claims.md)), with this source page as `evidence`. If it replaces a recorded claim, add a new claim that `supersedes` it; never edit the old one away. If it disagrees with one, use `contradicts` plus a Pending Review item. Check with `python3 scripts/wiki_claims.py --page <slug>`.
 - Downstream pages carry only neutral, minimum-necessary abstractions of `personal` material.
 
 ### 7. Cross-link, index, log
