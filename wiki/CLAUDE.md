@@ -77,7 +77,7 @@ tags: [tag1, tag2]
 - `page_type` must match the directory.
 - `reliability` defaults to `medium`. Use `high` only when two independent sources or one primary authoritative source support the page. Use `low` for single-source, unchecked claims.
 - `sources` is the citation list: raw files for source pages; wiki pages or `conversation:YYYY-MM-DD` for everything else. Every source that contributed to a page is listed.
-- `updated` is bumped on every edit; `created` is set once.
+- `updated` is bumped on every edit; `created` is set once. A check that changes nothing is recorded as a review receipt (see Workflows), not as an `updated` bump.
 - Links between wiki pages use `[[slug]]`. External URLs and links into `raw/` use `[label](path)`.
 - Time-bound facts carry their date: "as of 2026-09" or "(2026-09-10)". Undated facts read as timeless.
 - Claims that are unverified, contradicted elsewhere, or extracted with low confidence go under `## Pending Review` at the bottom of the page. Never merge them silently into the body.
@@ -113,6 +113,7 @@ Operational detail lives in `.claude/skills/wiki-*/SKILL.md`. This section is th
 - **Crystallize** — durable signal from a conversation. Identify decisions, findings, definitions, open questions; confirm placement with the owner; write with `sources: ["conversation:YYYY-MM-DD"]`; `## [YYYY-MM-DD] crystallize | <topic>`.
 - **Query** — read `INDEX.md`, pick one to five candidate pages (use `scripts/wiki_search.py` or the `wiki-scout` subagent once the index is large), read them, answer with `[[slug]]` citations, surface `reliability: low` and Pending Review items, say so when the wiki has a gap. For a question about a fact that changes, or about a past date, check the dated claims on the candidate pages with `scripts/wiki_claims.py --page <slug> --as-of <date>`. Offer to file a synthesis page; never auto-file. No log entry unless a page was created.
 - **Lint** — run `python3 scripts/wiki_lint.py --wiki-root wiki`, then the judgment checks (contradictions, weak links, tag entropy). Report; do not auto-fix. One log line: `## [YYYY-MM-DD] lint | <E> errors, <W> warnings`.
+- **Review** — when the owner asks: pick pages from `python3 scripts/wiki_review.py queue`; check each against its cited sources; edit what the evidence changed (dated claims for changes of state); then record a receipt for the final version, `<!-- wiki-review YYYY-MM-DD <page path> <sha256> -->` from `wiki_review.py receipt <page>`, in the log entry `## [YYYY-MM-DD] review | <N> pages`. A receipt renews the cold-page timer for that exact version only; never write one for a page not actually checked.
 - **Evolve** — meta-review of the system, not the content. Data-grounded proposals to change templates, conventions or this schema. Applies nothing without per-proposal approval.
 - **Share** — batch, owner-gated export of sanitized extracts to team wikis configured in `wiki.config.json`. Never writes to another wiki without explicit per-run confirmation.
 
@@ -125,6 +126,8 @@ Created: [[slug-1]], [[slug-2]]
 Updated: [[slug-3]]
 Flagged for review: <count>
 ```
+
+A `review` entry adds `Reviewed: [[slug]]` and one receipt line per reviewed page. Lint reads the receipts; a malformed one is an error.
 
 Append at the end of `LOG.md`. Never edit earlier entries; add a correction entry instead.
 
