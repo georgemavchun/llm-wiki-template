@@ -267,7 +267,7 @@ class AfterWriteTests(unittest.TestCase):
             "cwd": str(cwd or self.project_dir),
             "hook_event_name": event,
             "tool_name": tool,
-            "tool_input": {"file_path": str(file_path)},
+            "tool_input": {"command": str(file_path)} if tool == "Bash" else {"file_path": str(file_path)},
             "tool_use_id": "t1",
         }
 
@@ -282,6 +282,8 @@ class AfterWriteTests(unittest.TestCase):
             self._payload("wiki/LOG.md"),
             self._payload(self.project_dir / "wiki" / "LOG.md", tool="Write", cwd="/"),
             self._payload("wiki/LOG.md", tool="MultiEdit"),
+            self._payload("printf '\\n## [2026-12-04] ingest | x\\n' >> wiki/LOG.md", tool="Bash"),
+            self._payload('echo x | tee -a "wiki/LOG.md" && git add -A', tool="Bash"),
         ):
             with self.subTest(payload=payload):
                 self.assertEqual(
@@ -296,6 +298,9 @@ class AfterWriteTests(unittest.TestCase):
             self._payload("wiki/LOG.md", cwd="relative/dir"),
             self._payload("wiki/LOG.md", tool="Read"),
             self._payload("wiki/LOG.md", event="PreToolUse"),
+            self._payload("tail -5 wiki/LOG.md", tool="Bash"),
+            self._payload("grep ingest wiki/LOG.md > /tmp/out.txt", tool="Bash"),
+            self._payload("cp wiki/LOG.md wiki/LOG.md.bak", tool="Bash"),
             {"hook_event_name": "PostToolUse", "tool_name": "Edit"},
             [],
             "not json at all",
@@ -330,7 +335,7 @@ class AfterWriteTests(unittest.TestCase):
     def test_configured_command_runs_the_hook(self):
         settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
         group, = settings["hooks"]["PostToolUse"]
-        for tool in ("Edit", "Write", "MultiEdit"):
+        for tool in ("Edit", "Write", "MultiEdit", "Bash"):
             self.assertRegex(tool, f"^(?:{group['matcher']})$")
         handler, = group["hooks"]
         message = self._context(self._run(self._payload("wiki/LOG.md"), command=handler["command"]))

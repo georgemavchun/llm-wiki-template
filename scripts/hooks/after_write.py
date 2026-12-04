@@ -2,7 +2,9 @@
 """Claude Code PostToolUse hook: lint the wiki when a write finishes.
 
 Every wiki workflow ends by appending its entry to ``<wiki_root>/LOG.md``, so
-an ``Edit``, ``Write`` or ``MultiEdit`` of that file marks a finished write.
+an ``Edit``, ``Write`` or ``MultiEdit`` of that file marks a finished write, and
+so does a ``Bash`` command that redirects or ``tee``s into it (an agent may
+append the entry with ``printf ... >> wiki/LOG.md``).
 After such an edit this hook runs ``wiki_lint`` over the whole wiki and gives
 the agent the result as context: the page count, and for each lint error key
 the number of findings. Edits to any other file, and every other tool or
@@ -26,8 +28,10 @@ import json
 import os
 import sys
 from pathlib import Path
+import re
 
 WRITE_TOOLS = ("Write", "Edit", "MultiEdit")
+SHELL_WRITE = re.compile(r"(?:>>?|\btee\b(?:\s+-a)?)\s*[\"']?([^\s;|&<>\"']*LOG\.md)(?![\w.])")
 
 
 def _project_dir(payload: dict) -> Path:
@@ -48,20 +52,28 @@ def finishes_wiki_write(payload, wiki_root: Path) -> bool:
     """True when the payload is a completed file-tool write of ``<wiki_root>/LOG.md``."""
     if not isinstance(payload, dict) or payload.get("hook_event_name") != "PostToolUse":
         return False
-    if payload.get("tool_name") not in WRITE_TOOLS:
-        return False
     tool_input = payload.get("tool_input")
-    if not isinstance(tool_input, dict) or not isinstance(tool_input.get("file_path"), str):
+    if not isinstance(tool_input, dict):
         return False
-    target = Path(tool_input["file_path"])
-    if target.name != "LOG.md":
+    if payload.get("tool_name") == "Bash" and isinstance(tool_input.get("command"), str):
+        targets = SHELL_WRITE.findall(tool_input["command"])
+    elif payload.get("tool_name") in WRITE_TOOLS and isinstance(tool_input.get("file_path"), str):
+        targets = [tool_input["file_path"]]
+    else:
         return False
-    if not target.is_absolute():
-        cwd = payload.get("cwd")
-        if not isinstance(cwd, str) or not Path(cwd).is_absolute():
-            return False
-        target = Path(cwd) / target
-    return target.resolve() == (wiki_root / "LOG.md").resolve()
+    log = (wiki_root / "LOG.md").resolve()
+    for value in targets:
+        target = Path(value)
+        if target.name != "LOG.md":
+            continue
+        if not target.is_absolute():
+            cwd = payload.get("cwd")
+            if not isinstance(cwd, str) or not Path(cwd).is_absolute():
+                continue
+            target = Path(cwd) / target
+        if target.resolve() == log:
+            return True
+    return False
 
 
 def check(project_dir: Path, wiki_root_name: str) -> str:
