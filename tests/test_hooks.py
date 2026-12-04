@@ -239,6 +239,104 @@ class SessionStartTests(unittest.TestCase):
         self.assertIn("Read wiki/CLAUDE.md", result.stdout)
 
 
+class AfterWriteTests(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        self.project_dir = Path(self.tempdir.name).resolve()
+        _copy_template_scripts(self.project_dir)
+        wiki = self.project_dir / "wiki"
+        (wiki / "LOG.md").write_text("# Wiki Log\n\n## [2026-12-01] bootstrap | created\n", encoding="utf-8")
+        (wiki / "INDEX.md").write_text("# Index\n", encoding="utf-8")
+
+    def _run(self, payload, command=None):
+        env = dict(os.environ)
+        env["CLAUDE_PROJECT_DIR"] = str(self.project_dir)
+        argv = ["sh", "-c", command] if command else [
+            sys.executable, str(self.project_dir / "scripts" / "hooks" / "after_write.py")
+        ]
+        return subprocess.run(
+            argv,
+            input=payload if isinstance(payload, str) else json.dumps(payload),
+            capture_output=True, text=True, env=env, cwd=self.project_dir, timeout=60,
+        )
+
+    def _payload(self, file_path, tool="Edit", cwd=None, event="PostToolUse"):
+        return {
+            "session_id": "s1",
+            "cwd": str(cwd or self.project_dir),
+            "hook_event_name": event,
+            "tool_name": tool,
+            "tool_input": {"file_path": str(file_path)},
+            "tool_use_id": "t1",
+        }
+
+    def _context(self, result) -> str:
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "PostToolUse")
+        return output["additionalContext"]
+
+    def test_log_write_on_a_clean_wiki_passes(self):
+        for payload in (
+            self._payload("wiki/LOG.md"),
+            self._payload(self.project_dir / "wiki" / "LOG.md", tool="Write", cwd="/"),
+            self._payload("wiki/LOG.md", tool="MultiEdit"),
+        ):
+            with self.subTest(payload=payload):
+                self.assertEqual(
+                    self._context(self._run(payload)), "Wiki post-write check: lint passed, 0 errors on 0 pages."
+                )
+
+    def test_other_writes_tools_and_payloads_are_silent(self):
+        for payload in (
+            self._payload("wiki/INDEX.md"),
+            self._payload("wiki/concepts/LOG.md"),
+            self._payload("other/LOG.md"),
+            self._payload("wiki/LOG.md", cwd="relative/dir"),
+            self._payload("wiki/LOG.md", tool="Read"),
+            self._payload("wiki/LOG.md", event="PreToolUse"),
+            {"hook_event_name": "PostToolUse", "tool_name": "Edit"},
+            [],
+            "not json at all",
+        ):
+            with self.subTest(payload=payload):
+                result = self._run(payload)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_errors_are_reported_as_counts_without_page_details(self):
+        page = self.project_dir / "wiki" / "concepts" / "private-subject.md"
+        page.write_text(
+            '---\ntitle: "Unindexed draft"\npage_type: concept\nreliability: medium\nsensitivity: personal\n'
+            'sources: ["conversation:2026-12-01"]\ncreated: 2026-12-01\nupdated: 2026-12-01\ntags: []\n---\n\n'
+            "# Unindexed draft\n\nSee [[nowhere-page]].\n",
+            encoding="utf-8",
+        )
+        message = self._context(self._run(self._payload("wiki/LOG.md")))
+        self.assertIn("lint reports errors on 1 page:", message)
+        self.assertIn("broken_wikilinks=1", message)
+        self.assertIn("missing_index_entries=1", message)
+        self.assertIn("python3 scripts/wiki_lint.py --wiki-root wiki", message)
+        for detail in ("private-subject", "Unindexed draft", "nowhere-page"):
+            self.assertNotIn(detail, message)
+
+    def test_a_lint_failure_is_reported_not_raised(self):
+        (self.project_dir / "wiki.config.json").write_text("{not json", encoding="utf-8")
+        message = self._context(self._run(self._payload("wiki/LOG.md")))
+        self.assertIn("could not run (ConfigError)", message)
+        self.assertIn("python3 scripts/wiki_lint.py", message)
+
+    def test_configured_command_runs_the_hook(self):
+        settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        group, = settings["hooks"]["PostToolUse"]
+        for tool in ("Edit", "Write", "MultiEdit"):
+            self.assertRegex(tool, f"^(?:{group['matcher']})$")
+        handler, = group["hooks"]
+        message = self._context(self._run(self._payload("wiki/LOG.md"), command=handler["command"]))
+        self.assertIn("lint passed", message)
+
+
 @unittest.skipUnless(shutil.which("git"), "git not available")
 class PreCommitTests(unittest.TestCase):
     def setUp(self):

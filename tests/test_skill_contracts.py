@@ -206,7 +206,7 @@ class AgentAndSettingsTest(unittest.TestCase):
         settings = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))
         self.assertIn("Edit(./wiki/raw/**)", settings["permissions"]["deny"])
         hooks = settings["hooks"]
-        for event in ("PreToolUse", "SessionStart"):
+        for event in ("PreToolUse", "PostToolUse", "SessionStart"):
             self.assertIn(event, hooks)
             for group in hooks[event]:
                 for hook in group["hooks"]:
