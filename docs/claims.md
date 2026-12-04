@@ -72,4 +72,18 @@ Exit `0`: every record is valid. Exit `2`: at least one record is invalid; the e
 
 `wiki_lint.py` reports invalid records as `invalid_claims` errors, current claims with a review reason as `claims_need_review` warnings, and the count of claims per state under info.
 
-Search does not read claim states or follow typed links yet; `wiki_search.py` still ranks pages by their text.
+## Search
+
+`wiki_search.py` reads claims on one date, `--as-of` (default today). A claim's `text` is searchable while the claim is current on that date and left out otherwise, so a question about 3 March finds the rule that applied then; the record's other fields are never indexed. The pages a current claim names count as links for the link signal, and each hit reports its claims by state.
+
+`--related-to` lists typed links instead of searching text:
+
+```bash
+python3 scripts/wiki_search.py "queue review" --as-of 2026-11-09                                    # text, as on a date
+python3 scripts/wiki_search.py --related-to queue-review#daily-review --relation supersedes          # what replaced it
+python3 scripts/wiki_search.py --related-to rota-tool --relation depends_on                          # current claims that depend on a page
+python3 scripts/wiki_search.py --related-to queue-review --relation depends_on --direction outgoing  # what a page's claims depend on
+python3 scripts/wiki_search.py --related-to october-meeting --relation cites                         # pages whose sources: list names it
+```
+
+Relations: `supersedes`, `contradicts`, `uses`, `depends_on`, `evidence` and `cites`. `incoming` (default) lists the claims that point at the target, a page or a `page#claim`; `outgoing` lists the ones a page's own claims, or one claim, hold. Only claims current on the date count, except that `supersedes` keeps superseded and expired replacements, which stay part of the lineage. `cites` reads `sources:` lists as they are now and refuses `--as-of`. While any record is invalid, search leaves claim text and states out, warns on stderr, and `--related-to` refuses claim relations.

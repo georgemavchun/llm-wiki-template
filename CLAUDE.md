@@ -18,6 +18,7 @@ This repository is a personal LLM wiki built from `llm-wiki-template`. The knowl
 ```bash
 python3 scripts/wiki_lint.py --wiki-root wiki            # integrity report (exit 2 on errors)
 python3 scripts/wiki_search.py "query" --variant "…"     # search pages; variants add wordings or translations
+python3 scripts/wiki_search.py --related-to SLUG --relation supersedes  # typed links (--as-of, --direction)
 python3 scripts/search_eval.py --cases evals/search.jsonl # Recall@k of search on your own question set
 python3 scripts/wiki_claims.py --review                   # dated claims that need review (--as-of, --page)
 python3 scripts/wiki_review.py queue                      # pages to review next; `receipt <page>` prints a review receipt

@@ -38,6 +38,8 @@ If a candidate page has a `wiki-claims` block and the question is about a fact t
 python3 scripts/wiki_claims.py --page <slug> --as-of YYYY-MM-DD
 ```
 
+For the text of a past date, search with `--as-of YYYY-MM-DD`: claim text is found only while it applied. To follow typed links, such as what replaced a claim or which claims depend on a page, use `python3 scripts/wiki_search.py --related-to <slug or slug#claim> --relation supersedes|contradicts|uses|depends_on|evidence|cites` (see `docs/claims.md`).
+
 Answer from the `current` claim, follow `Replaced by` to the newer one, and report a claim's review reasons (`low_confidence`, `review_due`, `conflict`, `parallel_replacements`) when they bear on the answer. The date selects when an assertion applied; what was known on that date is in the sources and git history.
 
 ### 3. Answer
