@@ -72,7 +72,7 @@ llm-wiki-template/
 │   ├── new_page.py  bootstrap.py
 │   ├── privacy_preflight.py  validate_privacy_ledger.py
 │   ├── git_stage_hunks.py  ingest_claim.py   parallel sessions
-│   └── hooks/  pre-commit  guard_write.py  session_start.py
+│   └── hooks/  pre-commit  guard_write.py  after_write.py  session_start.py
 ├── tests/                    unittest, standard library only
 ├── docs/                     onboarding, privacy, skills, customizing, design, claims, faq
 ├── .github/workflows/        checks.yml  inbox-drainer.yml

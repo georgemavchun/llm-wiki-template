@@ -164,6 +164,7 @@ Full detail: [../.claude/skills/wiki-share/SKILL.md](../.claude/skills/wiki-shar
 | `scripts/privacy_preflight.py` | Scan files or stdin for quarantine-tier content, never printing the match | `0` pass, `2` blocked, `1` could not run |
 | `scripts/validate_privacy_ledger.py` | Validate a transcript classification ledger against its source's hash and line count | `0` valid, `2` invalid, `3` valid but contains quarantine, `1` could not run |
 | `scripts/hooks/guard_write.py` | Claude Code `PreToolUse` hook: blocks writes under `wiki/raw/` and writes that trip the scanner | `0` allow, `2` block; an internal error exits `1` (non-blocking) |
+| `scripts/hooks/after_write.py` | Claude Code `PostToolUse` hook: after a write to `wiki/LOG.md`, runs lint and gives the agent the error counts per key, never page paths or text | always `0`; a lint failure is reported to the agent |
 | `scripts/hooks/session_start.py` | Claude Code `SessionStart` hook: prints the wiki status brief | always `0` |
 | `scripts/hooks/pre-commit` | git hook: staging-area check, raw add-only check, scanner, optional gitleaks | `0` ok, `1` blocked |
 
