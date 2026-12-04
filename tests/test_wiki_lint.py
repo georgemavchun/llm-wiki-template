@@ -627,6 +627,70 @@ class DatedClaimsTest(WikiLintTestCase):
         self.assertIn("- Claims:", result.stdout)
 
 
+class ReviewReceiptsTest(WikiLintTestCase):
+    def _receipt(self, relative: str, day: str) -> None:
+        import hashlib
+        digest = hashlib.sha256((self.fixture.wiki_root / relative).read_bytes()).hexdigest()
+        log = self.fixture.wiki_root / "LOG.md"
+        log.write_text(
+            log.read_text(encoding="utf-8") + f"\n## [{day}] review | page\n\n<!-- wiki-review {day} {relative} {digest} -->\n",
+            encoding="utf-8",
+        )
+
+    def _linked_pages(self, body_a: str = "See [[b]].\n", page_type: str = "concept", folder: str = "concepts") -> None:
+        self.fixture.add_page(f"{folder}/a.md", page_type=page_type, updated="2026-01-01", body="\n# A\n\n" + body_a)
+        self.fixture.add_page("concepts/b.md", page_type="concept", updated="2026-06-20", body="\n# B\n\nSee [[a]].\n")
+        self.fixture.append_index_bullet("a")
+        self.fixture.append_index_bullet("b")
+
+    def test_receipt_for_the_current_version_renews_a_cold_page(self):
+        self._linked_pages()
+        today = date(2026, 12, 1)
+        self.assertEqual([w["path"] for w in self.fixture.report(today)["warnings"]["cold_pages"]], ["concepts/a.md"])
+        self._receipt("concepts/a.md", "2026-11-30")
+        self.assertEqual(self.fixture.report(today)["warnings"]["cold_pages"], [])
+        later = self.fixture.report(date(2027, 6, 1))["warnings"]["cold_pages"]
+        self.assertEqual(
+            [(w["path"], w.get("reviewed_on")) for w in later],
+            [("concepts/a.md", "2026-11-30"), ("concepts/b.md", None)],
+        )
+
+    def test_editing_the_page_voids_its_receipt(self):
+        self._linked_pages()
+        self._receipt("concepts/a.md", "2026-11-30")
+        page = self.fixture.wiki_root / "concepts/a.md"
+        page.write_text(page.read_text(encoding="utf-8") + "\nOne more line.\n", encoding="utf-8")
+        cold = self.fixture.report(date(2026, 12, 1))["warnings"]["cold_pages"]
+        self.assertEqual([w["path"] for w in cold], ["concepts/a.md"])
+
+    def test_receipt_dated_after_the_lint_date_does_not_count_yet(self):
+        self._linked_pages()
+        self._receipt("concepts/a.md", "2026-12-02")
+        cold = self.fixture.report(date(2026, 12, 1))["warnings"]["cold_pages"]
+        self.assertEqual([w["path"] for w in cold], ["concepts/a.md"])
+
+    def test_malformed_receipt_is_an_error(self):
+        log = self.fixture.wiki_root / "LOG.md"
+        log.write_text(log.read_text(encoding="utf-8") + "<!-- wiki-review yesterday concepts/a.md abc -->\n", encoding="utf-8")
+        report = self.fixture.report()
+        self.assertEqual([(e["path"], e["line"]) for e in report["errors"]["invalid_review_receipts"]], [("LOG.md", 4)])
+        self.assertEqual(self.fixture.run_cli().returncode, 2)
+
+    def test_change_language_is_flagged_until_a_claim_or_a_receipt(self):
+        self._linked_pages(body_a="See [[b]].\n\nThe daily review was replaced by a weekly one.\n")
+        report = self.fixture.report(date(2026, 6, 30))
+        self.assertEqual(report["warnings"]["possible_unstructured_change"], [{"path": "concepts/a.md", "line": 15}])
+        self._receipt("concepts/a.md", "2026-06-30")
+        self.assertEqual(self.fixture.report(date(2026, 6, 30))["warnings"]["possible_unstructured_change"], [])
+
+    def test_change_language_on_source_pages_or_pages_with_claims_is_not_flagged(self):
+        self._linked_pages(body_a="See [[b]].\n\nThe plan was replaced by a new one.\n", page_type="source", folder="sources")
+        self.assertEqual(self.fixture.report()["warnings"]["possible_unstructured_change"], [])
+        page = self.fixture.wiki_root / "concepts/b.md"
+        page.write_text(page.read_text(encoding="utf-8") + "\nIt is no longer daily.\n\n```wiki-claims\n```\n", encoding="utf-8")
+        self.assertEqual(self.fixture.report()["warnings"]["possible_unstructured_change"], [])
+
+
 class NestedPagesTest(WikiLintTestCase):
     def test_nested_page_is_discovered_under_its_family(self):
         self.fixture.add_page(
