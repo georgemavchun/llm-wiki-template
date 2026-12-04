@@ -118,6 +118,81 @@ class WikiSearchIndexTests(unittest.TestCase):
         self.assertNotIn("a", wiki_search.tokenize("a an the wiki"))
 
 
+class MultilingualSearchTests(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        self.wiki_root = Path(self.tempdir.name) / "wiki"
+
+    def write(self, rel: str, text: str) -> None:
+        _write(self.wiki_root / rel, text)
+
+    def index(self):
+        return wiki_search.build_index(self.wiki_root, CONFIG)
+
+    def test_normalization_prefixes_and_matching_lines(self):
+        self.write("concepts/blini.md", _page("Блины", "concept", [], [], "Используем тёрку и сковороду."))
+        self.write("sources/note.md", _page("Boligkøbet", "source", [], [], "Mit hus."))
+        index = self.index()
+        self.assertEqual(wiki_search.query_terms("ТЁРКУ терк* the and"), ["терку", "терк*"])
+        hit = wiki_search.search(index, "терк*")[0]
+        self.assertEqual(hit["slug"], "blini")
+        self.assertEqual(hit["lines"], [14])
+        self.assertEqual(hit["matched_terms"], ["терк*"])
+        self.assertEqual(wiki_search.search(index, "boligkøb*")[0]["slug"], "note")
+        self.assertEqual(wiki_search.search(index, "* OR AND the"), [])
+
+    def test_variants_find_pages_in_another_language_without_inflating_scores(self):
+        self.write("concepts/wheel-truing.md", _page("Wheel Truing", "concept", [], [], "Adjust spoke tension."))
+        self.write("concepts/other.md", _page("Other", "concept", [], [], "Spoke once."))
+        index = self.index()
+        self.assertEqual(wiki_search.search(index, "как подтянуть спицы"), [])
+        hits = wiki_search.search(index, "как подтянуть спицы", variants=["spoke tension"])
+        self.assertEqual(hits[0]["slug"], "wheel-truing")
+        once = wiki_search.search(index, "spoke tension")
+        repeated = wiki_search.search(index, "spoke tension", variants=["spoke tension", "Spoke  TENSION"])
+        self.assertEqual([(h["slug"], h["score"]) for h in once], [(h["slug"], h["score"]) for h in repeated])
+
+    def test_exact_title_slug_or_path_is_its_own_signal(self):
+        self.write("entities/ada.md", _page("Ada Lovelace", "entity", [], [], "Mathematician."))
+        self.write("concepts/notes.md", _page("Notes", "concept", [], [], "Ada Lovelace wrote the notes. Ada."))
+        index = self.index()
+        for query in ("Ada Lovelace", "[[ada]]", "entities/ada.md", "wiki/entities/ada"):
+            with self.subTest(query=query):
+                hit = wiki_search.search(index, query)[0]
+                self.assertEqual(hit["slug"], "ada")
+                self.assertIn("exact", hit["signals"])
+
+    def test_link_signal_reaches_pages_without_shared_words(self):
+        self.write("entities/liaison.md", _page("Copenhagen liaison", "entity", [], [], "Contact person."))
+        self.write("sources/account.md", _page("Account", "source", [], [], "Uniqueword. See [[liaison#Intro|the liaison]]."))
+        self.write(
+            "concepts/cited.md",
+            "---\ntitle: Cited\nsources:\n  - \"sources/account.md\"\n---\n\n# Cited\n\nNothing shared.\n",
+        )
+        self.write("concepts/fenced.md", _page("Fenced", "concept", [], [], "```\n[[account]]\n```"))
+        by_slug = {hit["slug"]: hit for hit in wiki_search.search(self.index(), "uniqueword")}
+        self.assertEqual(by_slug["account"]["signals"], ["bm25"])
+        self.assertEqual(by_slug["liaison"]["signals"], ["link"])
+        self.assertEqual(by_slug["liaison"]["lines"], [])
+        self.assertEqual(by_slug["cited"]["signals"], ["link"])
+        self.assertNotIn("fenced", by_slug)
+        lexical = wiki_search.search(self.index(), "uniqueword", lexical_only=True)
+        self.assertEqual([hit["slug"] for hit in lexical], ["account"])
+
+    def test_ambiguous_links_never_choose_an_arbitrary_page(self):
+        self.write("sources/a.md", _page("A", "source", [], [], "Somethingrare [[repeated]]"))
+        self.write("entities/repeated.md", _page("First", "entity", [], [], "One."))
+        self.write("concepts/sub/repeated.md", _page("Second", "concept", [], [], "Two."))
+        self.assertEqual([hit["slug"] for hit in wiki_search.search(self.index(), "somethingrare")], ["a"])
+
+    def test_page_type_filter(self):
+        self.write("entities/x.md", _page("Shared term", "entity", [], [], "Body."))
+        self.write("concepts/y.md", _page("Shared term", "concept", [], [], "Body."))
+        hits = wiki_search.search(self.index(), "shared term", page_type="concept")
+        self.assertEqual([(hit["slug"], hit["page_type"]) for hit in hits], [("y", "concept")])
+
+
 class WikiSearchCliTests(unittest.TestCase):
     def setUp(self):
         self.tempdir = tempfile.TemporaryDirectory()
@@ -167,6 +242,22 @@ class WikiSearchCliTests(unittest.TestCase):
         self.assertEqual(payload[0]["slug"], "karpathy")
         self.assertIn("score", payload[0])
         self.assertIn("matched_terms", payload[0])
+        self.assertEqual(payload[0]["signals"], ["bm25", "exact"])  # "karpathy" is the slug
+        self.assertEqual(payload[0]["page_type"], "entity")
+
+    def test_variant_and_type_flags(self):
+        _write(
+            self.wiki_root / "concepts" / "wheel-truing.md",
+            _page("Wheel Truing", "concept", [], [], "Spoke tension."),
+        )
+        _write(self.wiki_root / "entities" / "spokes.md", _page("Spoke shop", "entity", [], [], "Sells spokes."))
+        result = self._run(["спицы", "--variant", "spoke", "--type", "concept", "--format", "json"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([hit["slug"] for hit in json.loads(result.stdout)], ["wheel-truing"])
+        text = self._run(["спицы", "--variant", "spoke tension"])
+        self.assertIn("[bm25; lines ", text.stdout.splitlines()[0])
+        self.assertEqual(self._run(["x", "--type", "nonsense"]).returncode, 2)
+        self.assertEqual(self._run(["x", "--top", "0"]).returncode, 2)
 
     def test_top_limits_results(self):
         for i in range(5):

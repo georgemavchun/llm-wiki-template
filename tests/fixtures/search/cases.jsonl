@@ -1,0 +1,9 @@
+{"question": "how do I true a wheel", "variants": ["wheel truing spoke tension"], "expected": "wheel-truing", "language": "en"}
+{"question": "who collects the keys on Saturdays", "variants": ["key holder"], "expected": "volunteer-rota", "language": "en"}
+{"question": "keeping rust off the chain in winter", "variants": ["winter storage"], "expected": "winter-storage", "language": "en"}
+{"question": "как подтянуть спицы на колесе", "variants": ["wheel truing spoke tension"], "expected": "wheel-truing", "language": "ru"}
+{"question": "сколько стоит членство для студентов", "variants": ["membership dues students"], "expected": "membership-dues", "language": "ru"}
+{"question": "правила безопасности в мастерской", "variants": ["workshop safety rules"], "expected": "workshop-safety", "language": "ru"}
+{"question": "hvordan låner jeg værktøj", "variants": ["borrow tools"], "expected": "tool-library", "language": "da"}
+{"question": "opbevaring af cykler om vinteren", "variants": ["Storing bikes over the winter"], "expected": "winter-storage", "language": "da"}
+{"question": "fik I lavet mine bremser", "variants": ["bremse*", "brake repairs"], "expected": "sources/repair-night-2026-03", "language": "da"}
