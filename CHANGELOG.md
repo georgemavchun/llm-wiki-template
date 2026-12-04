@@ -4,6 +4,10 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+- Fix: no ingest could complete. Claude Code applies the `Edit(./wiki/raw/**)` deny rule to shell commands, so the documented `mv` into `wiki/raw/` (and out of the inbox to `.staging/blocked/`) was always refused. New `scripts/raw_move.py admit` rescans the exact bytes, honouring the allowlist for the destination, and moves a cleared source from `wiki/raw/inbox/` or `.staging/` into `wiki/raw/` without overwriting; `raw_move.py block` moves a blocked inbox file to `.staging/blocked/`. `wiki-ingest`, `wiki-ingest-light`, the transcript-ledger reference and the write guard's message use it; the unusable `mv` allow entries are gone from `.claude/settings.json` and the inbox-drainer workflow.
+- The post-write lint hook also fires when a shell command appends to `wiki/LOG.md` (`printf … >> wiki/LOG.md`, `tee -a`), which agents do; before, only the file tools triggered it.
+- Onboarding and bootstrap's next steps say to trust the folder when Claude Code asks: until then it ignores the permissions in `.claude/settings.json`.
+
 ## 0.2.0 — 2026-12-04
 
 Upgrading a copy from 0.1.0: copy `scripts/`, `.claude/`, `tests/`, `.gitattributes`, `.github/workflows/`, `AGENTS.md` and `docs/` over your own, merge the root `CLAUDE.md` and `wiki/CLAUDE.md` by hand (new sections: "Dated claims" and the **Review** workflow in the schema, "Parallel sessions" and the post-write rule in the root file), then run the tests and lint. Existing pages need no change: claims, receipts and search variants are opt-in.
