@@ -9,7 +9,6 @@
       "Bash(git add*)",
       "Bash(git commit*)",
       "Bash(git mv*)",
-      "Bash(mv wiki/raw/inbox/*)",
       "Bash(mv .staging/*)",
       "Bash(ls*)",
       "Bash(rg*)",
