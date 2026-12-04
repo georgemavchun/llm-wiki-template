@@ -22,6 +22,20 @@ Read the adapter for the recorder the user named (or the only one present). It t
 - Empty or near-zero-length transcript (a misfire, a call that never happened) → mark as skipped, do not ingest, report it.
 - Real transcript → proceed.
 
+Then claim the recordings that passed triage, before fetching any transcript. The recorder's marker cannot see a run still in flight: it lands only after the wiki write, so two sessions started minutes apart both find the same recording new.
+
+```bash
+python3 scripts/ingest_claim.py --format json claim --owner <run-token> <id> [<id> ...]
+```
+
+`<run-token>` is unique to this run and reused on every later call: in Claude Code the basename of the session's scratchpad directory, elsewhere `<agent>-<UTC timestamp>`. Claims are files in the main checkout's gitignored `tmp/ingest-claims/`, shared by linked worktrees.
+
+- Exit `0`: every id is `claimed`, `renewed` or `taken-stale` (no heartbeat for 180 minutes, normally a crashed run). Continue with all of them.
+- Exit `3`: continue with the granted ids only. `held`: another run owns it; leave it untouched and unmarked, and name the holder and claim age in the report. `written`: its id already appears under `wiki/raw/` or `wiki/sources/` without the recorder's marker, so an earlier or parallel run half-completed; report the paths, do not reconcile silently.
+- Exit `1`: stop the batch and report the error.
+
+Take over a fresh `held` claim with `--take-over` only when the owner says so; it never overrides `written`. A recording skipped at triage needs no claim.
+
 Recorder-generated summaries and task lists are reading aids only; they are frequently wrong on attribution. Never copy a recorder's task into `## Action items` without confirming it against the transcript text. Where the transcript does not name an owner, write `Owner: not specified`.
 
 ### 3. Retrieve and stage the full transcript
@@ -48,6 +62,14 @@ Expect and record rather than fix: diarization collapsing late in long recording
 
 ### 4. Hand each transcript to `wiki-ingest`
 
+Immediately before a meeting's first write under `wiki/` (moving its transcript into `raw/`), re-check its claim:
+
+```bash
+python3 scripts/ingest_claim.py --format json check --owner <run-token> <id>
+```
+
+`ok` → write. `lost` (another run took a stale claim) or `written` (another run wrote it meanwhile) → stop that meeting, leave the wiki untouched for it, and report. After a meeting's own files are in place, pass them with `--own <path>` on any later check.
+
 Run the full ingest per meeting: preflight → ledger → validation → placement → source page → entity and concept edits → cross-links → index → log → lint. Two conventions specific to meetings:
 
 - Slug: `YYYY-MM-DD-<context>-<topic>` using the **meeting** date.
@@ -58,6 +80,14 @@ A blocked transcript (preflight exit `2` or ledger exit `3`) stops **that meetin
 ### 5. Mark as done in the recorder
 
 Only after a meeting's wiki write completed. Apply the recorder's "ingested" marker to successfully ingested meetings and its "skipped" marker to misfires and deliberate exclusions. Apply descriptive markers (organization, meeting type, domain) as the adapter's vocabulary allows, even to blocked or skipped items, so the backlog stays legible. Do not invent new marker names; if none fits, say so and let the owner decide.
+
+Then release the claims of every meeting that is marked, skipped or awaiting a block decision the owner has made:
+
+```bash
+python3 scripts/ingest_claim.py release --owner <run-token> <id> [<id> ...]
+```
+
+Keep the claim of a blocked meeting until its decision is carried out, so a parallel run does not raise the same block again; it lapses after 180 minutes without a heartbeat.
 
 ### 6. Report
 

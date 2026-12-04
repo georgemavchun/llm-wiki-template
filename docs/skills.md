@@ -154,6 +154,8 @@ Full detail: [../.claude/skills/wiki-share/SKILL.md](../.claude/skills/wiki-shar
 |---|---|---|
 | `scripts/wiki_lint.py` | Deterministic health check: frontmatter, enums, caps, broken links, index membership, staleness (renewed by review receipts), placeholders, dated claims, change language without claims | `0` clean, `2` errors, `1` could not run |
 | `scripts/wiki_search.py` | BM25 keyword search over wiki content pages | `0` always |
+| `scripts/git_stage_hunks.py` | Stage only your own hunks of a file other sessions also changed, such as `wiki/LOG.md`; dry run by default | `0` selected (staged with `--apply`), `1` nothing matched, `2` refused or error |
+| `scripts/ingest_claim.py` | Claim recordings for one batch-ingest run (`claim`, `check`, `release`) so parallel runs never ingest the same one | `0` all granted, `3` some refused, `1` error |
 | `scripts/wiki_review.py` | `receipt <page>`: print a review receipt bound to the page's SHA-256; `queue`: rank the pages lint says need review | `0` ok, `1` could not run or not a content page |
 | `scripts/wiki_claims.py` | Dated claims: validate `wiki-claims` records, report each claim's state on a date and the claims due for review ([claims.md](claims.md)) | `0` valid, `2` invalid records, `1` could not run |
 | `scripts/new_page.py` | Scaffold a page from its family's template | `0` created, `1` page exists or input invalid |
