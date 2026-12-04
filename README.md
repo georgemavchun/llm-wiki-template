@@ -65,10 +65,10 @@ llm-wiki-template/
 │   └── skills/
 │       ├── wiki-setup/  wiki-ingest/  wiki-ingest-light/
 │       ├── wiki-ingest-meetings/  (references/adapters/jamie.md)
-│       ├── wiki-crystallize/  wiki-query/  wiki-lint/
+│       ├── wiki-crystallize/  wiki-query/  wiki-lint/  wiki-review/
 │       └── wiki-evolve/  wiki-share/  (references/sensitivity-taxonomy.md)
 ├── scripts/
-│   ├── wiki_lint.py  wiki_search.py  wiki_claims.py  new_page.py  bootstrap.py
+│   ├── wiki_lint.py  wiki_search.py  wiki_claims.py  wiki_review.py  new_page.py  bootstrap.py
 │   ├── privacy_preflight.py  validate_privacy_ledger.py
 │   └── hooks/  pre-commit  guard_write.py  session_start.py
 ├── tests/                    unittest, standard library only
@@ -94,6 +94,7 @@ Say any of these once Claude Code is open in the repository. Full detail, includ
 | `wiki-crystallize` | "crystallize this" | concept or synthesis edits drawn from a conversation, log |
 | `wiki-query` | "what does the wiki say about X" | an answer with citations; a synthesis page only if you agree |
 | `wiki-lint` | "lint the wiki" | a report only, plus one log line |
+| `wiki-review` | "work through the review queue" | pages checked against their sources, edits where the evidence moved, a hash-bound receipt per reviewed page |
 | `wiki-evolve` | "evolve the wiki" | proposals for the schema and templates, applied only with your approval |
 | `wiki-share` | "share this with the team wiki" | sanitized extracts to a configured destination |
 

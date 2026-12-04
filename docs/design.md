@@ -56,7 +56,7 @@ Typed links exist only on dated claims ([claims.md](claims.md)): a claim can `su
 
 ## Roadmap
 
-Plugin or marketplace packaging of the skill set. Per-page content hashes, so lint could detect a page changed outside the tools meant to change it. Log rotation, once `wiki/LOG.md` itself grows large enough to be worth splitting by date range.
+Plugin or marketplace packaging of the skill set. Per-page content hashes on every write, so lint could detect a page changed outside the tools meant to change it; review receipts (`scripts/wiki_review.py`) already bind a page's SHA-256, but only when a review happens. Log rotation, once `wiki/LOG.md` itself grows large enough to be worth splitting by date range.
 
 ## Credits
 
