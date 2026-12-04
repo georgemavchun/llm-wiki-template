@@ -132,6 +132,7 @@ class Index:
     n_docs: int = 0
     names: dict = field(default_factory=dict)
     neighbors: dict = field(default_factory=dict)
+    aliases: dict = field(default_factory=dict)
     claims: list = field(default_factory=list)
     claim_errors: list = field(default_factory=list)
 
@@ -407,12 +408,25 @@ def _link_pages(index: Index) -> None:
                 neighbors[other].add(number)
     index.names = dict(names)
     index.neighbors = dict(neighbors)
+    index.aliases = dict(aliases)
+
+
+def page_number(index: Index, reference: str):
+    """The one page a slug, stem, wiki-relative path or ``[[link]]`` names, or None."""
+    matching = index.aliases.get(_name_key(reference), set())
+    return next(iter(matching)) if len(matching) == 1 else None
+
+
+def _prefixes(term: str) -> tuple:
+    """``status*`` must reach the indexed ``statu`` (a trailing s is folded off) as well as ``statuses``."""
+    stem = term[:-1]
+    return tuple(dict.fromkeys((stem, _fold(stem))))
 
 
 def _expand(index: Index, term: str) -> list[str]:
     if term.endswith("*"):
-        stem = term[:-1]
-        return sorted(t for t in index.doc_freq if t.startswith(stem))
+        prefixes = _prefixes(term)
+        return sorted(t for t in index.doc_freq if t.startswith(prefixes))
     return [term] if term in index.doc_freq else []
 
 
@@ -446,7 +460,7 @@ def matching_lines(doc: Doc, forms: list, limit: int = 3) -> list[int]:
     """Up to ``limit`` line numbers (1-based) holding a query term, body first."""
     terms = {term for terms in forms for term in terms}
     exact = {term for term in terms if not term.endswith("*")}
-    prefixes = tuple(term[:-1] for term in terms if term.endswith("*"))
+    prefixes = tuple(p for term in terms if term.endswith("*") for p in _prefixes(term))
     lines = doc.text.splitlines()
     found = []
     for i in (*range(doc.body_line, len(lines)), *range(doc.body_line)):
@@ -539,26 +553,30 @@ def related(index: Index, target: str, relation: str, direction: str = "incoming
     of the lineage. ``cites`` is the ``sources:`` lists of the pages as they are.
     Raises ``ValueError`` for an unknown endpoint or when claims are invalid.
     """
-    pages = {Path(doc.path).stem for doc in index.docs}
-    if target not in pages and target not in {row["ref"] for row in index.claims}:
+    page_part, hash_sign, claim_id = target.partition("#")
+    number = page_number(index, page_part)
+    if number is None:
+        raise ValueError(f"unknown page or claim: {target}")
+    stem = Path(index.docs[number].path).stem
+    target = stem + hash_sign + claim_id  # claims address pages by filename stem
+    if relation != "cites" and index.claim_errors:
+        raise ValueError("invalid wiki-claims records: run python3 scripts/wiki_claims.py for details")
+    if claim_id and target not in {row["ref"] for row in index.claims}:
         raise ValueError(f"unknown page or claim: {target}")
     matches = []
     if relation == "cites":
-        for doc in index.docs:
-            stem = Path(doc.path).stem
+        for subject, doc in enumerate(index.docs):
             for source in doc.sources:
                 if direction == "incoming":
-                    hit = Path(_link_key(source)).name == normalize(target)
+                    hit = page_number(index, source) == number
                 else:
-                    hit = stem == target
+                    hit = subject == number
                 if hit:
                     matches.append({
-                        "subject": stem, "relation": "cites", "target": source,
+                        "subject": Path(doc.path).stem, "relation": "cites", "target": source,
                         "path": doc.path, "line": _frontmatter_line(doc.text, source),
                     })
         return matches
-    if index.claim_errors:
-        raise ValueError("invalid wiki-claims records: run python3 scripts/wiki_claims.py for details")
     for row in index.claims:
         if row["state"] != "current" and (relation != "supersedes" or row["state"] == "future"):
             continue

@@ -371,6 +371,33 @@ class ClaimsSearchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown page or claim"):
             edges("2026-12-01", "queue-review#missing", "supersedes")
 
+    def test_related_resolves_nested_slugs_and_never_lists_self_citations(self):
+        _write(self.wiki_root / "entities" / "tools" / "label-printer.md",
+               _plain("Label printer", "entity", ["sources/november-meeting.md"], "Prints shelf labels."))
+        _write(self.wiki_root / "sources" / "repair-night.md",
+               _plain("Repair night", "source", ["raw/repair-night.md"], "Six wheels trued."))
+        index = self.index("2026-12-01")
+        for target in ("tools/label-printer", "entities/tools/label-printer", "label-printer", "[[label-printer]]"):
+            with self.subTest(target=target):
+                rows = wiki_search.related(index, target, "cites", "outgoing")
+                self.assertEqual([(r["subject"], r["target"]) for r in rows],
+                                 [("label-printer", "sources/november-meeting.md")])
+        self.assertEqual(wiki_search.related(index, "repair-night", "cites"), [])
+        self.assertEqual(
+            sorted(r["subject"] for r in wiki_search.related(index, "sources/november-meeting", "cites")),
+            ["label-printer", "queue-review"],
+        )
+
+    def test_prefix_terms_reach_words_whose_trailing_s_was_folded(self):
+        _write(self.wiki_root / "concepts" / "status.md",
+               _plain("Ticket status", "concept", ["conversation:2026-11-20"], "Every ticket has a status."))
+        index = self.index("2026-12-01")
+        for query in ("status", "status*", "statu*"):
+            with self.subTest(query=query):
+                hit = wiki_search.search(index, query, lexical_only=True)[0]
+                self.assertEqual(hit["slug"], "status")
+                self.assertTrue(hit["lines"])
+
     def test_invalid_claims_leave_claim_text_and_states_out(self):
         page = self.wiki_root / "concepts" / "queue-review.md"
         page.write_text(page.read_text(encoding="utf-8").replace('"medium"', '"certain"', 1), encoding="utf-8")
@@ -378,8 +405,9 @@ class ClaimsSearchTests(unittest.TestCase):
         self.assertTrue(index.claim_errors)
         self.assertEqual(wiki_search.search(index, "daily"), [])
         self.assertNotIn("claims", wiki_search.search(index, "queue review")[0])
-        with self.assertRaisesRegex(ValueError, "invalid wiki-claims"):
-            wiki_search.related(index, "rota-tool", "depends_on")
+        for target in ("rota-tool", "queue-review#daily-review"):
+            with self.assertRaisesRegex(ValueError, "invalid wiki-claims"):
+                wiki_search.related(index, target, "depends_on")
         self.assertEqual(len(wiki_search.related(index, "october-meeting", "cites")), 1)
         result = self._run(["queue review", "--as-of", "2026-10-15"])
         self.assertEqual(result.returncode, 0)

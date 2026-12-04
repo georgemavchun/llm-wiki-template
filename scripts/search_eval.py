@@ -84,11 +84,7 @@ def read_cases(text: str) -> list[dict]:
 
 
 def _page_number(index: wiki_search.Index, expected: str):
-    key = wiki_search._link_key(expected)
-    for number, doc in enumerate(index.docs):
-        if key in (wiki_search.normalize(doc.slug), wiki_search.normalize(doc.path[:-3])):
-            return number
-    return None
+    return wiki_search.page_number(index, expected)
 
 
 def score(index: wiki_search.Index, cases: list[dict], k: int = 10) -> list[dict]:
