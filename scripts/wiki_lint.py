@@ -5,7 +5,8 @@ Scans the wiki tree for the mechanically-checkable rules in ``wiki/CLAUDE.md``:
 required frontmatter, enum values, page-type-vs-directory agreement, size caps,
 broken wikilinks, duplicate slugs, dangling raw source references, index
 membership and duplicates, leaked frontmatter, orphan pages, staleness,
-leftover template placeholders, and dated claims (``wiki_claims.py``). It never edits anything; it only reports.
+leftover template placeholders, dated claims (``wiki_claims.py``), and review
+receipts in ``LOG.md`` (``wiki_review.py``). It never edits anything; it only reports.
 
 Python 3.9+ standard library only.
 """
@@ -15,6 +16,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from datetime import date, datetime
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -22,9 +24,11 @@ import sys
 
 try:
     import wiki_claims
+    import wiki_review
 except ImportError:  # imported from outside scripts/
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import wiki_claims
+    import wiki_review
 
 
 # --------------------------------------------------------------------------
@@ -86,6 +90,7 @@ ERROR_KEYS = (
     "duplicate_index_entries",
     "frontmatter_leaked_into_body",
     "invalid_claims",
+    "invalid_review_receipts",
     "config_invalid",
 )
 
@@ -97,6 +102,7 @@ WARNING_KEYS = (
     "cold_pages",
     "template_placeholders",
     "claims_need_review",
+    "possible_unstructured_change",
 )
 
 
@@ -550,6 +556,14 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
     errors = {key: [] for key in ERROR_KEYS}
     warnings = {key: [] for key in WARNING_KEYS}
 
+    log_path = wiki_root / "LOG.md"
+    try:
+        log_text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
+    except (OSError, UnicodeError):
+        log_text = ""
+    receipts, errors["invalid_review_receipts"] = wiki_review.read_receipts(log_text, today)
+    reviewed_versions = set(receipts)
+
     texts = {}
     line_counts = {}
     frontmatters = {}
@@ -561,11 +575,15 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
 
     for page in pages:
         try:
-            text = page.path.read_text(encoding="utf-8")
+            raw_bytes = page.path.read_bytes()
+            # Same newline handling as read_text(); the digest covers the exact bytes.
+            text = raw_bytes.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         except (OSError, UnicodeError):
+            raw_bytes = b""
             text = ""
         texts[page.path] = text
         relative = _relative(wiki_root, page.path)
+        version = (relative, sha256(raw_bytes).hexdigest())
 
         frontmatter = _parse_frontmatter(text)
         frontmatters[page.path] = frontmatter
@@ -644,6 +662,11 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
                 {"path": relative, "lines": line_count, "cap": soft_lines}
             )
 
+        if page.page_type != "source" and "wiki-claims" not in text and version not in reviewed_versions:
+            cue_line = wiki_review.change_cue_line(text)
+            if cue_line is not None:
+                warnings["possible_unstructured_change"].append({"path": relative, "line": cue_line})
+
         placeholders = sorted(set(_find_placeholders(text)))
         if placeholders:
             warnings["template_placeholders"].append(
@@ -659,10 +682,13 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
                 warnings["stale_low_reliability"].append(
                     {"path": relative, "updated": updated_raw, "days": age_days}
                 )
-            if age_days > config["staleness_days"]["cold_page"]:
-                warnings["cold_pages"].append(
-                    {"path": relative, "updated": updated_raw, "days": age_days}
-                )
+            cold_after = config["staleness_days"]["cold_page"]
+            reviewed_on = receipts.get(version)
+            if age_days > cold_after and (reviewed_on is None or (today - reviewed_on).days > cold_after):
+                finding = {"path": relative, "updated": updated_raw, "days": age_days}
+                if reviewed_on is not None:
+                    finding["reviewed_on"] = reviewed_on.isoformat()
+                warnings["cold_pages"].append(finding)
             if (
                 age_days > config["staleness_days"]["pending_review"]
                 and _pending_review_has_content(text)
@@ -828,12 +854,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
     }
 
     last_log_entry = None
-    log_path = wiki_root / "LOG.md"
-    if log_path.is_file():
-        try:
-            log_text = log_path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            log_text = ""
+    if log_text:
         entry_lines = [line for line in log_text.splitlines() if line.startswith("## [")]
         if entry_lines:
             last_log_entry = entry_lines[-1][3:].strip()
