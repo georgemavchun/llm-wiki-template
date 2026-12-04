@@ -9,14 +9,15 @@ This repository is a personal LLM wiki built from `llm-wiki-template`. The knowl
 - The wiki schema above is binding. When a skill and the schema disagree, the schema wins.
 - Every wiki operation is a skill under `.claude/skills/wiki-*/`. Invoke the matching skill instead of improvising: `wiki-ingest`, `wiki-ingest-light`, `wiki-ingest-meetings`, `wiki-crystallize`, `wiki-query`, `wiki-lint`, `wiki-review`, `wiki-evolve`, `wiki-share`, `wiki-setup`.
 - Nothing enters `wiki/raw/` without `python3 scripts/privacy_preflight.py`. A `PreToolUse` hook and a git pre-commit hook enforce this; do not work around them.
-- Prefer deterministic scripts over judgment for anything mechanically checkable: `scripts/wiki_lint.py`, `scripts/wiki_search.py`, `scripts/wiki_claims.py`, `scripts/wiki_review.py`, `scripts/new_page.py`, `scripts/git_stage_hunks.py`, `scripts/ingest_claim.py`.
+- Prefer deterministic scripts over judgment for anything mechanically checkable: `scripts/wiki_lint.py`, `scripts/wiki_search.py`, `scripts/search_eval.py`, `scripts/wiki_claims.py`, `scripts/wiki_review.py`, `scripts/new_page.py`, `scripts/git_stage_hunks.py`, `scripts/ingest_claim.py`.
 - Durable knowledge belongs in the wiki, not in agent memory. If asked to remember something, file it with `wiki-crystallize` and say where it went.
 
 ## Commands
 
 ```bash
 python3 scripts/wiki_lint.py --wiki-root wiki            # integrity report (exit 2 on errors)
-python3 scripts/wiki_search.py "query terms"             # BM25 search over wiki pages
+python3 scripts/wiki_search.py "query" --variant "…"     # search pages; variants add wordings or translations
+python3 scripts/search_eval.py --cases evals/search.jsonl # Recall@k of search on your own question set
 python3 scripts/wiki_claims.py --review                   # dated claims that need review (--as-of, --page)
 python3 scripts/wiki_review.py queue                      # pages to review next; `receipt <page>` prints a review receipt
 python3 scripts/privacy_preflight.py <file>              # scan before anything enters wiki/raw/
