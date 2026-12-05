@@ -245,7 +245,13 @@ class SessionStartTests(unittest.TestCase):
                 [sys.executable, str(project / "scripts" / "hooks" / "session_start.py")],
                 input="{}", capture_output=True, text=True, env=env,
             )
+            self.assertIn("Read kb/CLAUDE.md", brief.stdout)
+            brief = subprocess.run(
+                [sys.executable, str(project / "scripts" / "hooks" / "session_start.py")],
+                input="{}", capture_output=True, text=True, env=env,
+            )
             self.assertIn("Wiki: 1 page", brief.stdout)
+            self.assertIn("Read kb/CLAUDE.md", brief.stdout)
             for argv in (["wiki_lint.py", "--brief"], ["wiki_claims.py"], ["wiki_review.py", "queue"]):
                 with self.subTest(script=argv[0]):
                     result = subprocess.run(
@@ -253,6 +259,45 @@ class SessionStartTests(unittest.TestCase):
                         capture_output=True, text=True, cwd=project,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_links_written_from_the_repository_root_use_the_configured_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory).resolve()
+            _copy_template_scripts(project)
+            (project / "wiki").rename(project / "kb")
+            config = json.loads((project / "wiki.config.json").read_text(encoding="utf-8"))
+            config["wiki_root"] = "kb"
+            (project / "wiki.config.json").write_text(json.dumps(config), encoding="utf-8")
+            (project / "kb" / "LOG.md").write_text("# Log\n", encoding="utf-8")
+            (project / "kb" / "INDEX.md").write_text("# Index\n\n- [[kb/concepts/note]]\n- [[source]]\n", encoding="utf-8")
+            (project / "kb" / "raw" / "talk.md").write_text("talk\n", encoding="utf-8")
+            (project / "kb" / "sources" / "source.md").write_text(
+                '---\ntitle: "Talk"\npage_type: source\nreliability: medium\nsensitivity: personal\n'
+                'sources: ["kb/raw/talk.md"]\ncreated: 2026-12-01\nupdated: 2026-12-01\ntags: []\n---\n\n'
+                "# Talk\n\nSee [[kb/concepts/note]].\n",
+                encoding="utf-8",
+            )
+            (project / "kb" / "concepts" / "note.md").write_text(
+                '---\ntitle: "Note"\npage_type: concept\nreliability: medium\nsensitivity: personal\n'
+                'sources: ["kb/sources/source.md"]\ncreated: 2026-12-01\nupdated: 2026-12-01\ntags: []\n---\n\n'
+                "# Note\n\nFrom [[kb/sources/source]].\n",
+                encoding="utf-8",
+            )
+            lint = subprocess.run(
+                [sys.executable, str(project / "scripts" / "wiki_lint.py"), "--format", "json"],
+                capture_output=True, text=True, cwd=project,
+            )
+            report = json.loads(lint.stdout)
+            self.assertEqual(
+                {key: value for key, value in report["errors"].items() if value}, {}, lint.stdout
+            )
+            related = subprocess.run(
+                [sys.executable, str(project / "scripts" / "wiki_search.py"), "--related-to", "kb/sources/source",
+                 "--relation", "cites", "--format", "json"],
+                capture_output=True, text=True, cwd=project,
+            )
+            self.assertEqual(related.returncode, 0, related.stdout + related.stderr)
+            self.assertEqual([row["subject"] for row in json.loads(related.stdout)], ["note"])
 
     def test_ignores_stdin_content_gracefully(self):
         env = dict(os.environ)

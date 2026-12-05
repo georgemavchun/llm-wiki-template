@@ -4,6 +4,8 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+- A renamed wiki directory (`wiki_root` in `wiki.config.json`) now works end to end: lint and search strip that directory's name, not `wiki/`, from links and `raw/` references written from the repository root, and the session-start reminder names `<wiki_root>/CLAUDE.md`.
+
 ## 0.2.3 — 2026-12-05
 
 Upgrading a copy from 0.2.2: copy `scripts/`, `.claude/`, `tests/` and `docs/` over your own, and merge by hand one line in the root `CLAUDE.md` (the post-write rule) and one in `wiki/CLAUDE.md` (the "must not" item on `high`). No page change.

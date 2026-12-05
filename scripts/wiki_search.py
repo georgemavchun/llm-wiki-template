@@ -135,6 +135,7 @@ class Index:
     aliases: dict = field(default_factory=dict)
     claims: list = field(default_factory=list)
     claim_errors: list = field(default_factory=list)
+    root_name: str = "wiki"
 
 
 def normalize(text: str) -> str:
@@ -249,10 +250,10 @@ def _body_wikilinks(body: str) -> set:
     return targets
 
 
-def _link_key(target: str) -> str:
-    """``[[people/ada#Intro|Ada]]`` and ``wiki/sources/x.md`` reduce to a lookup key."""
+def _link_key(target: str, root: str = "wiki") -> str:
+    """``[[people/ada#Intro|Ada]]`` and ``<root>/sources/x.md`` reduce to a lookup key."""
     key = target.split("|", 1)[0].split("#", 1)[0].strip().strip('"').strip("'")
-    for prefix in ("./", "wiki/"):
+    for prefix in ("./", root + "/"):
         if key.startswith(prefix):
             key = key[len(prefix):]
     if key.endswith(".md"):
@@ -260,11 +261,11 @@ def _link_key(target: str) -> str:
     return normalize(key)
 
 
-def _name_key(text: str) -> str:
+def _name_key(text: str, root: str = "wiki") -> str:
     key = text.strip()
     if key.startswith("[[") and key.endswith("]]"):
         key = key[2:-2]
-    return _link_key(key)
+    return _link_key(key, root)
 
 
 def _claim_view(pages: list, as_of: date, raw_files=None) -> tuple[list, list, dict, dict]:
@@ -376,7 +377,7 @@ def build_index(wiki_root: Path, config: dict, as_of: date | None = None) -> Ind
     avg_doc_length = (total_length / n_docs) if n_docs else 0.0
     index = Index(
         docs=docs, doc_freq=doc_freq, avg_doc_length=avg_doc_length, n_docs=n_docs,
-        claims=claims, claim_errors=claim_errors,
+        claims=claims, claim_errors=claim_errors, root_name=wiki_lint.root_name(wiki_root),
     )
     _link_pages(index)
     return index
@@ -395,7 +396,7 @@ def _link_pages(index: Index) -> None:
     neighbors: dict = defaultdict(set)
     for number, doc in enumerate(index.docs):
         for target in doc.links:
-            matching = aliases.get(_link_key(target), set())
+            matching = aliases.get(_link_key(target, index.root_name), set())
             if len(matching) != 1:
                 continue  # missing or ambiguous: never pick an arbitrary page
             other = next(iter(matching))
@@ -409,7 +410,7 @@ def _link_pages(index: Index) -> None:
 
 def page_number(index: Index, reference: str):
     """The one page a slug, stem, wiki-relative path or ``[[link]]`` names, or None."""
-    matching = index.aliases.get(_name_key(reference), set())
+    matching = index.aliases.get(_name_key(reference, index.root_name), set())
     return next(iter(matching)) if len(matching) == 1 else None
 
 
