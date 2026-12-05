@@ -225,6 +225,35 @@ class SessionStartTests(unittest.TestCase):
         self.assertLessEqual(len(lines), 5)
         self.assertIn("Read wiki/CLAUDE.md", result.stdout)
 
+    def test_a_configured_wiki_root_is_used_by_the_brief_and_the_scripts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory).resolve()
+            _copy_template_scripts(project)
+            (project / "wiki").rename(project / "kb")
+            config = json.loads((project / "wiki.config.json").read_text(encoding="utf-8"))
+            config["wiki_root"] = "kb"
+            (project / "wiki.config.json").write_text(json.dumps(config), encoding="utf-8")
+            (project / "kb" / "LOG.md").write_text("# Log\n", encoding="utf-8")
+            (project / "kb" / "INDEX.md").write_text("# Index\n\n- [[note]]\n", encoding="utf-8")
+            (project / "kb" / "concepts" / "note.md").write_text(
+                '---\ntitle: "Note"\npage_type: concept\nreliability: medium\nsensitivity: personal\n'
+                'sources: ["conversation:2026-12-01"]\ncreated: 2026-12-01\nupdated: 2026-12-01\ntags: []\n---\n\n# Note\n',
+                encoding="utf-8",
+            )
+            env = dict(os.environ, CLAUDE_PROJECT_DIR=str(project))
+            brief = subprocess.run(
+                [sys.executable, str(project / "scripts" / "hooks" / "session_start.py")],
+                input="{}", capture_output=True, text=True, env=env,
+            )
+            self.assertIn("Wiki: 1 page", brief.stdout)
+            for argv in (["wiki_lint.py", "--brief"], ["wiki_claims.py"], ["wiki_review.py", "queue"]):
+                with self.subTest(script=argv[0]):
+                    result = subprocess.run(
+                        [sys.executable, str(project / "scripts" / argv[0]), *argv[1:]],
+                        capture_output=True, text=True, cwd=project,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_ignores_stdin_content_gracefully(self):
         env = dict(os.environ)
         env["CLAUDE_PROJECT_DIR"] = str(REPO_ROOT)
@@ -319,12 +348,37 @@ class AfterWriteTests(unittest.TestCase):
             encoding="utf-8",
         )
         message = self._context(self._run(self._payload("wiki/LOG.md")))
-        self.assertIn("lint reports errors on 1 page:", message)
-        self.assertIn("broken_wikilinks=1", message)
-        self.assertIn("missing_index_entries=1", message)
+        self.assertIn("lint reports errors on 1 page.", message)
+        self.assertIn("Elsewhere: broken_wikilinks=1, missing_index_entries=1.", message)
+        self.assertIn("leave them unless you know they are yours", message)
         self.assertIn("python3 scripts/wiki_lint.py --wiki-root wiki", message)
         for detail in ("private-subject", "Unindexed draft", "nowhere-page"):
             self.assertNotIn(detail, message)
+
+    def test_errors_are_split_between_this_entry_and_elsewhere(self):
+        head = (
+            '---\ntitle: "T"\npage_type: concept\nreliability: medium\nsensitivity: personal\n'
+            'sources: ["conversation:2026-12-01"]\ncreated: 2026-12-01\nupdated: 2026-12-01\ntags: []\n---\n\n'
+        )
+        concepts = self.project_dir / "wiki" / "concepts"
+        (concepts / "mine.md").write_text(head + "# Mine\n\nSee [[nowhere]].\n", encoding="utf-8")
+        (concepts / "theirs.md").write_text(head + "# Theirs\n\nSee [[mine]].\n", encoding="utf-8")
+        (self.project_dir / "wiki" / "INDEX.md").write_text("# Index\n\n- [[mine]]\n- [[theirs]]\n", encoding="utf-8")
+        entry = "\n## [2026-12-01] bootstrap | created\n\n## [2026-12-05] ingest | note\n\nCreated: [[mine]]\n"
+        payloads = (
+            {**self._payload("wiki/LOG.md"), "tool_input": {"file_path": "wiki/LOG.md", "old_string": "x", "new_string": entry}},
+            {**self._payload("wiki/LOG.md", tool="Write"), "tool_input": {"file_path": "wiki/LOG.md", "content": "# Wiki Log\n" + entry}},
+            self._payload(f"printf '{entry}' >> wiki/LOG.md", tool="Bash"),
+        )
+        for payload in payloads:
+            with self.subTest(tool=payload["tool_name"]):
+                message = self._context(self._run(payload))
+                self.assertIn("On the pages this log entry names: broken_wikilinks=1;", message)
+                self.assertNotIn("Elsewhere", message)
+        (concepts / "theirs.md").write_text(head + "# Theirs\n\nSee [[mine]] and [[gone]].\n", encoding="utf-8")
+        message = self._context(self._run(payloads[0]))
+        self.assertIn("On the pages this log entry names: broken_wikilinks=1;", message)
+        self.assertIn("Elsewhere: broken_wikilinks=1.", message)
 
     def test_a_lint_failure_is_reported_not_raised(self):
         (self.project_dir / "wiki.config.json").write_text("{not json", encoding="utf-8")

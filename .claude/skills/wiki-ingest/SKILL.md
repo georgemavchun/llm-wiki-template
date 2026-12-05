@@ -119,7 +119,7 @@ Files created and modified (paths), Pending Review items, contradictions found, 
 
 ## Be careful about
 
-- `reliability: high` from one source is wrong even for a primary source.
+- `reliability: high` from one source is wrong unless that source is primary and authoritative for what the page asserts (the record itself, the decision-maker's own statement); a report about it is not.
 - Rewriting an existing page to add a section is wrong; edit surgically.
 - Moving, indexing or logging a source before the preflight clears it is wrong.
 - A valid ledger that contains `quarantine` (validator exit `3`) is a block, not a permission.

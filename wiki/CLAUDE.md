@@ -150,7 +150,7 @@ Lint reports page counts and proximity to these thresholds.
 - Write to `raw/` with a file tool. Sources enter `raw/` only by moving a preflight-cleared file.
 - Write to another wiki or repository without explicit per-run confirmation.
 - Store quarantine-tier material anywhere, including logs, filenames, commit messages and reports.
-- Mark a claim `reliability: high` on a single source.
+- Mark a page `reliability: high` or a claim `confidence: high` on a single source that is not primary and authoritative.
 - Delete or rewrite a superseded dated claim instead of superseding it.
 - Merge multi-source content into a page without citing each source in frontmatter.
 - Auto-file a query answer as a page.

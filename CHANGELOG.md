@@ -4,6 +4,11 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+- Schema: `reliability: high` on one source is allowed when that source is primary and authoritative, as the page conventions already said; the "must not" list, the `wiki-ingest` skill and `docs/skills.md` no longer forbid it. Copies merge the `wiki/CLAUDE.md` line by hand.
+- A dated claim can cite a cleared raw file, `"evidence": ["raw/<file>"]`, so a fragment filed by `wiki-ingest-light`, which has no source page, can back a claim. Lint, search and `wiki_claims.py` check that the file exists outside `raw/inbox/`.
+- The post-write hook splits its error counts between the pages the new log entry links and the rest, and tells the agent to leave the rest alone unless it knows they are its own: with parallel sessions, lint also sees another session's unfinished pages.
+- `wiki_lint.py`, `wiki_claims.py` and `wiki_review.py` take `wiki_root` from `wiki.config.json` when `--wiki-root` is omitted, as search already did; the session-start brief reads it too (it always used `wiki/`).
+
 ## 0.2.2 — 2026-12-05
 
 Upgrading a copy from 0.2.1: copy `scripts/`, `.claude/`, `tests/` and `docs/` over your own, and add the `--related-to` line to the commands in the root `CLAUDE.md` by hand. No schema or page change. If a page you keep was named `index-*`, lint now checks it for the first time and may report on it.

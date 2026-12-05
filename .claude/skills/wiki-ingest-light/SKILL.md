@@ -48,7 +48,7 @@ Pick the pages this fragment affects from the index (use `python3 scripts/wiki_s
 
 1. Read each affected page.
 2. Surgical `Edit`: add a dated bullet or short section citing the raw file: `From [<name>.md](../raw/<name>.md) (YYYY-MM-DD): …`.
-3. Revise the page's summary or key claims only if the fragment changes them.
+3. Revise the page's summary or key claims only if the fragment changes them. If the fragment changes a fact the page records as a dated claim, add the new claim with `"evidence": ["raw/<name>.md"]` and `supersedes` (see `docs/claims.md`).
 4. Add a cross-link if the fragment connects two previously unlinked pages.
 5. Bump `updated:`.
 

@@ -163,6 +163,26 @@ def _default_config() -> dict:
     return json.loads(json.dumps(DEFAULT_CONFIG))
 
 
+def default_wiki_root(args) -> Path:
+    """Fill in ``args.wiki_root`` (and ``args.config``) when ``--wiki-root`` was omitted.
+
+    The root is ``wiki_root`` from the configuration: ``--config`` if given, else
+    ``wiki.config.json`` in the current directory, else ``wiki``. A relative root
+    is taken from the current directory, as ``wiki_search.py`` does.
+    """
+    if args.wiki_root:
+        return Path(args.wiki_root)
+    config_path = Path(args.config) if args.config else Path("wiki.config.json")
+    if args.config is None and config_path.is_file():
+        args.config = str(config_path)
+    try:
+        value = json.loads(config_path.read_text(encoding="utf-8")).get("wiki_root")
+    except (OSError, ValueError, AttributeError):
+        value = None
+    args.wiki_root = value if isinstance(value, str) and value else "wiki"
+    return Path(args.wiki_root)
+
+
 def resolve_config_path(path_or_none, wiki_root) -> Path:
     if path_or_none is not None:
         return Path(path_or_none)
@@ -841,7 +861,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
     inbox_files.sort()
 
     claim_documents = {_relative(wiki_root, page.path): texts[page.path] for page in pages}
-    claims, errors["invalid_claims"] = wiki_claims.read_claims(claim_documents, today)
+    claims, errors["invalid_claims"] = wiki_claims.read_claims(claim_documents, today, wiki_claims.raw_sources(wiki_root))
     claim_states = {state: 0 for state in wiki_claims.STATES}
     if not errors["invalid_claims"]:
         for row in wiki_claims.snapshot(claims, today):
@@ -1105,7 +1125,7 @@ def format_brief(report: dict) -> str:
 
 def _build_arg_parser() -> _ArgParser:
     parser = _ArgParser(description=__doc__)
-    parser.add_argument("--wiki-root", default="wiki")
+    parser.add_argument("--wiki-root", default=None, help="default: wiki_root from wiki.config.json, else wiki")
     parser.add_argument("--config", default=None)
     parser.add_argument("--format", choices=("json", "text"), default="text")
     parser.add_argument("--brief", action="store_true")
@@ -1138,7 +1158,7 @@ def main(argv=None) -> int:
             print(f"invalid --today value: {args.today!r} (expected YYYY-MM-DD)", file=sys.stderr)
             return 1
 
-    wiki_root = Path(args.wiki_root)
+    wiki_root = default_wiki_root(args)
     if not wiki_root.is_dir():
         print(f"wiki root does not exist or is not a directory: {wiki_root}", file=sys.stderr)
         return 1

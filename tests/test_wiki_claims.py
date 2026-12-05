@@ -147,6 +147,17 @@ class ClaimLifecycleTest(unittest.TestCase):
         self.assertTrue(any("ambiguous" in item["detail"] for item in errors))
 
 
+    def test_a_cleared_raw_file_can_be_evidence(self):
+        raw = frozenset({"raw/2026-11-02-standup-note.md"})
+        ok = documents(record("a", evidence=["raw/2026-11-02-standup-note.md"]))
+        self.assertEqual(wiki_claims.read_claims(ok, TODAY, raw)[1], [])
+        self.assertEqual(read(ok)[1], [])  # without the file list, only the form is checked
+        for bad in ("raw/missing.md", "raw/inbox/2026-11-02-standup-note.md", "raw/../sources/decision.md", "raw/"):
+            with self.subTest(bad=bad):
+                _, errors = wiki_claims.read_claims(documents(record("a", evidence=[bad])), TODAY, raw)
+                self.assertEqual([e["detail"] for e in errors], [f"missing or uncleared raw evidence: {bad}"])
+
+
 class ClaimsCliTest(unittest.TestCase):
     def _wiki(self, root: Path, docs: dict) -> None:
         for path, text in docs.items():
@@ -180,6 +191,14 @@ class ClaimsCliTest(unittest.TestCase):
             self._wiki(root, documents(record("due", review_on="2026-10-15"), record("fine")))
             payload = json.loads(self._run(root, "--review", "--as-of", "2026-11-01").stdout)
             self.assertEqual([(r["ref"], r["review"]) for r in payload["claims"]], [("procedure#due", ["review_due"])])
+
+    def test_raw_evidence_must_exist_on_disk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._wiki(root, documents(record("a", evidence=["raw/note.md"])))
+            self.assertEqual(self._run(root).returncode, 2)
+            self._wiki(root, {"raw/note.md": "captured: 2026-10-01\n"})
+            self.assertEqual(self._run(root).returncode, 0)
 
     def test_invalid_records_exit_2_with_no_claims(self):
         with tempfile.TemporaryDirectory() as directory:
