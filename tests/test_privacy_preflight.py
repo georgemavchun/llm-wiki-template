@@ -183,6 +183,19 @@ class PrivacyPreflightCliTest(unittest.TestCase):
         self.assertNotIn(pan, result.stdout)
         self.assertNotIn(iban, result.stdout)
 
+    def test_digests_are_not_card_numbers(self):
+        # sha256 of "338": a run of its digits passes the Luhn check.
+        digest = "5d8f6cce532a7aeb57196be62344095936793400b3aeb3580d248b17d5518a86"
+        for text in (
+            f"<!-- wiki-review 2026-12-04 concepts/x.md {digest} -->",
+            f'{{"path": "wiki/raw/a.md", "sha256": "{digest}"}}',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(privacy_preflight.scan_text(text), [])
+        for card in ("PAN:4111111111111111", "(4111111111111111)", '"4111-1111-1111-1111"'):
+            with self.subTest(card=card):
+                self.assertIn("payment-card-pan", {f.reason_code for f in privacy_preflight.scan_text(card)})
+
     def test_labelled_high_risk_identifier_is_blocked(self):
         value = "AB1234567"
         self.assert_blocked_without_value(

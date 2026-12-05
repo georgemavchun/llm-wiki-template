@@ -22,7 +22,7 @@ The shipped families are `sources`, `entities`, `concepts`, `synthesis`. To add 
 
 ## Changing caps and staleness
 
-`wiki.config.json → caps.soft_lines` and `caps.hard_lines` set the page-size thresholds lint watches. `staleness_days` sets how old a `reliability: low` page, a `## Pending Review` section, or an untouched page (`cold_page`) has to be before lint warns about it. Lower `hard_lines` if you want pages split earlier; raise `staleness_days.cold_page` if your wiki is used in bursts rather than continuously. A review receipt in `LOG.md` (see the `wiki-review` skill) also renews a page's cold-page timer, for that exact version of the page.
+`wiki.config.json → caps.soft_lines` and `caps.hard_lines` set the page-size thresholds lint watches. `staleness_days` sets how old a `reliability: low` page, a `## Pending Review` section, or an untouched page (`cold_page`) has to be before lint warns about it. Lower `hard_lines` if you want pages split earlier; raise `staleness_days.cold_page` if your wiki is used in bursts rather than continuously. A review receipt in `LOG.md` (see the `wiki-review` skill) also renews a page's cold-page and low-reliability timers, for that exact version of the page.
 
 Lint flags prose that describes a change of state ("replaced by", "no longer", …) on pages without dated claims. The cue words are English, in `CHANGE_CUES` in `scripts/wiki_review.py`; if your pages are in another language, extend that pattern and record it in `CUSTOMIZATIONS.md`.
 

@@ -5,6 +5,10 @@ All notable changes to the template. Copies record their own deviations in `CUST
 ## Unreleased
 
 - Search reads dated claims. `wiki_search.py --as-of DATE` (default today) searches a claim's `text` only while the claim is current on that date, never indexes the record's other fields, counts the pages a current claim names as links, and reports each hit's claims by state. `--related-to SLUG[#CLAIM] --relation supersedes|contradicts|uses|depends_on|evidence|cites [--direction incoming|outgoing]` lists typed links; `supersedes` keeps the replaced lineage. A page with a `wiki-claims` block no longer matches the JSON field names in it. See `docs/claims.md`.
+- Fix: the pre-commit hook scanned the working-tree file, not the version being committed, so a secret staged and then removed from disk before the commit went through. It now runs `privacy_preflight.py --staged`, which reads each file from git's index; the allowlist is matched against those bytes too.
+- Fix: a review receipt could block its own commit. A card number must now stand alone, so a run of 13 or more Luhn-valid digits inside a hex digest (about one sha256 in 300) is no longer read as one.
+- Fix: lint dropped every page whose name began with "index" (`concepts/index-funds.md`), so it was never checked or counted, and search kept a different list. Both now share `wiki_lint.is_content_page`: only `INDEX.md`, `INDEX-*` shards (case-sensitive) and `LOG.md` are left out.
+- Fix: a review receipt silenced `cold_pages` but not `stale_low_reliability`, so a low-reliability page reviewed with no second source found stayed at the top of the review queue. A receipt for the current version now renews that timer too.
 
 ## 0.2.1 — 2026-12-05
 

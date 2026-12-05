@@ -35,6 +35,7 @@ Page-level frontmatter uses `personal | restricted | shareable | public` (no `qu
 python3 scripts/privacy_preflight.py path/to/file.md --format json
 python3 scripts/privacy_preflight.py a.md b.md c.md --quiet
 cat draft.md | python3 scripts/privacy_preflight.py --stdin
+python3 scripts/privacy_preflight.py --staged a.md   # the version in git's index, as the pre-commit hook scans it
 ```
 
 Exit codes: `0` pass, `2` blocked, `1` the scan itself could not run. `--format json` gives a machine-readable record per file, including its SHA-256 and line count, used later to bind a classification ledger to the exact file scanned. `--format text` (the default) is for reading. `--quiet` prints only files that are blocked or errored, useful when scanning many files at once.

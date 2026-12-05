@@ -466,6 +466,31 @@ def _relative(wiki_root: Path, path: Path) -> str:
     return path.relative_to(wiki_root).as_posix()
 
 
+def is_content_page(wiki_root: Path, path: Path, config: dict | None = None) -> bool:
+    """True when ``path`` (a file under a page-family directory) is a content page.
+
+    Support files (README, CLAUDE, templates), anything under ``raw/`` or
+    ``_templates/``, and the index and log files are not. An index file is
+    ``INDEX.md`` or a shard named with the configured prefix (``INDEX-``, matched
+    case-sensitively); a page such as ``index-funds.md`` or ``logistics.md`` is
+    content. Lint and search share this rule.
+    """
+    name = path.name
+    if Path(name).suffix.casefold() != ".md":
+        return False
+    folded = name.casefold()
+    if folded in EXCLUDED_BASENAMES:
+        return False
+    if EXCLUDED_DIR_PARTS.intersection(Path(path).relative_to(wiki_root).parts):
+        return False
+    index = (config or {}).get("index") or {}
+    root_name = index.get("root") or DEFAULT_CONFIG["index"]["root"]
+    shard_prefix = index.get("shard_prefix") or DEFAULT_CONFIG["index"]["shard_prefix"]
+    if folded in (root_name.casefold(), "log.md") or name.startswith(shard_prefix):
+        return False
+    return True
+
+
 def discover_content_pages(wiki_root: Path, config: dict) -> tuple:
     """Discover every content page under a page-family directory, recursively."""
     wiki_root = Path(wiki_root)
@@ -475,14 +500,7 @@ def discover_content_pages(wiki_root: Path, config: dict) -> tuple:
         if not directory.is_dir():
             continue
         for path in directory.rglob("*"):
-            if not path.is_file() or path.suffix.casefold() != ".md":
-                continue
-            if path.name.casefold() in EXCLUDED_BASENAMES:
-                continue
-            relative_parts = path.relative_to(wiki_root).parts
-            if EXCLUDED_DIR_PARTS.intersection(relative_parts):
-                continue
-            if path.name.upper().startswith("INDEX") or path.name.casefold() == "log.md":
+            if not path.is_file() or not is_content_page(wiki_root, path, config):
                 continue
             pages.append(
                 PageRecord(path=path, page_type=page_type, dirname=dirname, slug=path.stem)
@@ -678,12 +696,21 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
         if updated_date is not None:
             age_days = (today - updated_date).days
             reliability_raw = _unquote_scalar(frontmatter.get("reliability", "").strip())
-            if reliability_raw == "low" and age_days > config["staleness_days"]["low_reliability"]:
-                warnings["stale_low_reliability"].append(
-                    {"path": relative, "updated": updated_raw, "days": age_days}
-                )
-            cold_after = config["staleness_days"]["cold_page"]
+            # A receipt for this exact version renews the page's timers: a reviewer who
+            # found no second source for a low-reliability page leaves it low, and the
+            # receipt records that it was looked at.
             reviewed_on = receipts.get(version)
+            low_after = config["staleness_days"]["low_reliability"]
+            if (
+                reliability_raw == "low"
+                and age_days > low_after
+                and (reviewed_on is None or (today - reviewed_on).days > low_after)
+            ):
+                finding = {"path": relative, "updated": updated_raw, "days": age_days}
+                if reviewed_on is not None:
+                    finding["reviewed_on"] = reviewed_on.isoformat()
+                warnings["stale_low_reliability"].append(finding)
+            cold_after = config["staleness_days"]["cold_page"]
             if age_days > cold_after and (reviewed_on is None or (today - reviewed_on).days > cold_after):
                 finding = {"path": relative, "updated": updated_raw, "days": age_days}
                 if reviewed_on is not None:

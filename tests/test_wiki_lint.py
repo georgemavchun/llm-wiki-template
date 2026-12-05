@@ -655,6 +655,16 @@ class ReviewReceiptsTest(WikiLintTestCase):
             [("concepts/a.md", "2026-11-30"), ("concepts/b.md", None)],
         )
 
+    def test_receipt_renews_a_low_reliability_page_for_that_version(self):
+        self.fixture.add_page("concepts/thin.md", page_type="concept", reliability="low", updated="2026-01-01")
+        self.fixture.append_index_bullet("thin")
+        today = date(2026, 3, 1)
+        self.assertEqual([w["path"] for w in self.fixture.report(today)["warnings"]["stale_low_reliability"]], ["concepts/thin.md"])
+        self._receipt("concepts/thin.md", "2026-02-27")
+        self.assertEqual(self.fixture.report(today)["warnings"]["stale_low_reliability"], [])
+        later = self.fixture.report(date(2026, 4, 30))["warnings"]["stale_low_reliability"]
+        self.assertEqual([(w["path"], w.get("reviewed_on")) for w in later], [("concepts/thin.md", "2026-02-27")])
+
     def test_editing_the_page_voids_its_receipt(self):
         self._linked_pages()
         self._receipt("concepts/a.md", "2026-11-30")
@@ -710,6 +720,18 @@ class NestedPagesTest(WikiLintTestCase):
             d["path"]: d["pages"] for d in report["info"]["scale"]["directories"]
         }
         self.assertEqual(directories.get("entities/people"), 1)
+
+
+    def test_pages_named_like_index_or_log_are_content(self):
+        for name in ("index-funds", "logistics", "indexing"):
+            self.fixture.add_page(f"concepts/{name}.md", page_type="concept")
+            self.fixture.append_index_bullet(name)
+        self.fixture.write_index("entities/INDEX-people.md", "# People\n")
+        self.fixture.write_index("entities/LOG.md", "# Log\n")
+
+        pages = {p["path"] for p in self.fixture.report()["pages"]}
+
+        self.assertEqual(pages, {"concepts/index-funds.md", "concepts/indexing.md", "concepts/logistics.md"})
 
 
 class BriefOutputTest(WikiLintTestCase):
