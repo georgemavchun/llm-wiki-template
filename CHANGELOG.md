@@ -4,6 +4,10 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+## 0.2.2 — 2026-12-05
+
+Upgrading a copy from 0.2.1: copy `scripts/`, `.claude/`, `tests/` and `docs/` over your own, and add the `--related-to` line to the commands in the root `CLAUDE.md` by hand. No schema or page change. If a page you keep was named `index-*`, lint now checks it for the first time and may report on it.
+
 - Search reads dated claims. `wiki_search.py --as-of DATE` (default today) searches a claim's `text` only while the claim is current on that date, never indexes the record's other fields, counts the pages a current claim names as links, and reports each hit's claims by state. `--related-to SLUG[#CLAIM] --relation supersedes|contradicts|uses|depends_on|evidence|cites [--direction incoming|outgoing]` lists typed links; `supersedes` keeps the replaced lineage. A page with a `wiki-claims` block no longer matches the JSON field names in it. See `docs/claims.md`.
 - Fix: the pre-commit hook scanned the working-tree file, not the version being committed, so a secret staged and then removed from disk before the commit went through. It now runs `privacy_preflight.py --staged`, which reads each file from git's index; the allowlist is matched against those bytes too.
 - Fix: a review receipt could block its own commit. A card number must now stand alone, so a run of 13 or more Luhn-valid digits inside a hex digest (about one sha256 in 300) is no longer read as one.
