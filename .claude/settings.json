@@ -9,7 +9,6 @@
       "Bash(git add*)",
       "Bash(git commit*)",
       "Bash(git mv*)",
-      "Bash(mv wiki/raw/inbox/*)",
       "Bash(mv .staging/*)",
       "Bash(ls*)",
       "Bash(rg*)",
@@ -46,7 +45,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write|MultiEdit|Bash",
         "hooks": [
           {
             "type": "command",

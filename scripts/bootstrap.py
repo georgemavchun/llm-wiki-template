@@ -195,7 +195,7 @@ def step_tests(repo_root: Path, skip: bool) -> tuple[str, str, bool]:
 
 def print_next_steps() -> None:
     print("Next steps")
-    print("  1. Open Claude Code here")
+    print("  1. Open Claude Code here and trust the folder when it asks")
     print('  2. Say "ingest the inbox"')
     print('  3. Then "lint the wiki"')
 
