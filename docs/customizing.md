@@ -26,7 +26,7 @@ The shipped families are `sources`, `entities`, `concepts`, `synthesis`. To add 
 
 Lint flags prose that describes a change of state ("replaced by", "no longer", …) on pages without dated claims. The cue words are English, in `CHANGE_CUES` in `scripts/wiki_review.py`; if your pages are in another language, extend that pattern and record it in `CUSTOMIZATIONS.md`.
 
-`wiki.config.json → wiki_root` names the wiki directory. The scripts, the hooks and CI read it when `--wiki-root` is not given; the skills and docs still write `wiki/` in their paths, so a copy that renames the directory records that in `CUSTOMIZATIONS.md`.
+`wiki.config.json → wiki_root` names the wiki directory. The scripts, the hooks and CI read it when `--wiki-root` is not given, and lint and search accept links and `sources:` entries written from the repository root with that directory's name (`[[kb/concepts/x]]`, `kb/raw/talk.md`); the skills and docs still write `wiki/` in their paths, so a copy that renames the directory records that in `CUSTOMIZATIONS.md`.
 
 ## Measuring search
 

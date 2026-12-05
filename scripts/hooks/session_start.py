@@ -14,17 +14,36 @@ is still printed. The hook always exits ``0``.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
-REMINDER = "Read wiki/CLAUDE.md before editing the wiki; use the wiki-* skills for every operation."
+REMINDER = "Read {schema} before editing the wiki; use the wiki-* skills for every operation."
 
 
 def _project_dir() -> Path:
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+
+
+def _schema_path(project_dir: Path) -> str:
+    """``<wiki_root>/CLAUDE.md`` as the session should read it; read without ``wiki_lint``."""
+    root = "wiki"
+    try:
+        value = json.loads((project_dir / "wiki.config.json").read_text(encoding="utf-8")).get("wiki_root")
+        if isinstance(value, str) and value:
+            root = value
+    except (OSError, ValueError, AttributeError):
+        pass
+    schema = Path(root) / "CLAUDE.md"
+    if schema.is_absolute():
+        try:
+            return schema.resolve().relative_to(project_dir.resolve()).as_posix()
+        except (OSError, ValueError):
+            return str(schema)
+    return schema.as_posix()
 
 
 def build_brief(project_dir: Path) -> str:
@@ -46,15 +65,16 @@ def main() -> int:
     except Exception:
         pass
 
+    project_dir = _project_dir()
     output_lines = []
     try:
-        brief = build_brief(_project_dir())
+        brief = build_brief(project_dir)
         if brief:
             output_lines.append(brief)
     except Exception as exc:
         print(f"session_start: skipped wiki status brief ({type(exc).__name__})", file=sys.stderr)
 
-    output_lines.append(REMINDER)
+    output_lines.append(REMINDER.format(schema=_schema_path(project_dir)))
     print("\n".join(output_lines))
     return 0
 

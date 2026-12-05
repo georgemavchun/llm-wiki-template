@@ -119,9 +119,22 @@ _WIKILINK = re.compile(r"\[\[([^\[\]\n]+)\]\]")
 _FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 _CLOSING_FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})[ \t]*$")
 _INLINE_CODE = re.compile(r"(`+)(.*?)\1")
-_RAW_REFERENCE = re.compile(r"(?<![A-Za-z0-9_./-])((?:wiki/)?raw/[^\s,\]\}\"']+)")
+
+
+def _raw_reference_pattern(root_name: str):
+    """``raw/<file>`` in a ``sources`` value, optionally written from the repository root."""
+    return re.compile(
+        r"(?<![A-Za-z0-9_./-])((?:" + re.escape(root_name) + r"/)?raw/[^\s,\]\}\"']+)"
+    )
+
+
+def root_name(wiki_root) -> str:
+    """The wiki directory's own name: the prefix a link written from the repository root carries."""
+    return Path(wiki_root).resolve().name or "wiki"
+
+
 _LEAKED_FRONTMATTER_ITEM = re.compile(
-    r'^\s+- "(?:(?:wiki/)?(?:sources|raw)/[^"]+|conversation:[^"]+)"\s*$'
+    r'^\s+- "(?:(?:[^"/\s]+/)?(?:sources|raw)/[^"]+|conversation:[^"]+)"\s*$'
 )
 _INDEX_BULLET = re.compile(r"^\s*[-*+]\s+")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -317,31 +330,35 @@ def _iter_visible_lines(text: str):
         yield line_number, visible
 
 
-def _normalize_wikilink_target(value: str) -> str:
+def _normalize_wikilink_target(value: str, root: str = "wiki") -> str:
     target = value.split("|", 1)[0].split("#", 1)[0].strip()
     target = target.replace("\\", "/")
     while target.startswith("./"):
         target = target[2:]
     target = target.lstrip("/")
-    if target.startswith("wiki/"):
-        target = target[5:]
+    if target.startswith(root + "/"):
+        target = target[len(root) + 1:]
     if target.casefold().endswith(".md"):
         target = target[:-3]
     return target.strip()
 
 
-def extract_wikilinks(text: str) -> tuple:
-    """Extract [[wikilinks]] with line numbers, ignoring fences and inline code."""
+def extract_wikilinks(text: str, root: str = "wiki") -> tuple:
+    """Extract [[wikilinks]] with line numbers, ignoring fences and inline code.
+
+    ``root`` is the wiki directory's name; a target written from the repository
+    root (``[[<root>/sources/x]]``) loses that prefix.
+    """
     links = []
     for line_number, visible_line in _iter_visible_lines(text):
         for match in _WIKILINK.finditer(visible_line):
-            target = _normalize_wikilink_target(match.group(1))
+            target = _normalize_wikilink_target(match.group(1), root)
             if target:
                 links.append(WikiLink(raw=match.group(0), target=target, line=line_number))
     return tuple(links)
 
 
-def _primary_index_entries(text: str) -> tuple:
+def _primary_index_entries(text: str, root: str = "wiki") -> tuple:
     """Bullets of the form `- [[target]]` (the link starts the bullet content)."""
     entries = []
     for line_number, visible_line in _iter_visible_lines(text):
@@ -352,7 +369,7 @@ def _primary_index_entries(text: str) -> tuple:
         match = _WIKILINK.match(content)
         if not match:
             continue
-        target = _normalize_wikilink_target(match.group(1))
+        target = _normalize_wikilink_target(match.group(1), root)
         if target:
             entries.append(WikiLink(raw=match.group(0), target=target, line=line_number))
     return tuple(entries)
@@ -394,12 +411,12 @@ def _unquote_scalar(value: str):
     return value
 
 
-def _raw_references(sources_value: str) -> tuple:
+def _raw_references(sources_value: str, root: str = "wiki") -> tuple:
     references = set()
-    for match in _RAW_REFERENCE.finditer(sources_value):
+    for match in _raw_reference_pattern(root).finditer(sources_value):
         reference = match.group(1).rstrip(".)")
-        if reference.startswith("wiki/"):
-            reference = reference[5:]
+        if reference.startswith(root + "/"):
+            reference = reference[len(root) + 1:]
         references.add(reference)
     return tuple(sorted(references))
 
@@ -581,6 +598,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
     soft_lines = config["caps"]["soft_lines"]
     hard_lines = config["caps"]["hard_lines"]
 
+    root = root_name(wiki_root)
     pages = discover_content_pages(wiki_root, config)
     index_documents = discover_index_documents(wiki_root, config)
     target_documents = discover_target_documents(wiki_root)
@@ -677,7 +695,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
                         {"path": relative, "field": field, "value": raw_value}
                     )
 
-        for reference in _raw_references(frontmatter.get("sources", "")):
+        for reference in _raw_references(frontmatter.get("sources", ""), root):
             if not (wiki_root / reference).is_file():
                 errors["broken_source_references"].append(
                     {"path": relative, "reference": reference}
@@ -767,7 +785,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
                 text = path.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 text = ""
-        for link in extract_wikilinks(text):
+        for link in extract_wikilinks(text, root):
             if link.target not in target_keys:
                 errors["broken_wikilinks"].append(
                     {
@@ -788,13 +806,13 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
             index_texts[path] = ""
 
     root_index_path = wiki_root / config["index"]["root"]
-    root_entries = _primary_index_entries(index_texts.get(root_index_path, ""))
+    root_entries = _primary_index_entries(index_texts.get(root_index_path, ""), root)
     root_targets = {entry.target for entry in root_entries}
 
     shard_targets_by_dir = {}
     for dirname in config["page_families"]:
         shard_path = wiki_root / f"{config['index']['shard_prefix']}{dirname}.md"
-        entries = _primary_index_entries(index_texts.get(shard_path, ""))
+        entries = _primary_index_entries(index_texts.get(shard_path, ""), root)
         shard_targets_by_dir[dirname] = {entry.target for entry in entries}
 
     for page in pages:
@@ -819,7 +837,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
     primary_occurrences = {}
     for index_path in index_documents:
         text = index_texts.get(index_path, "")
-        for entry in _primary_index_entries(text):
+        for entry in _primary_index_entries(text, root):
             slug = entry.target.rsplit("/", 1)[-1]
             primary_occurrences.setdefault(slug, []).append(
                 {"index": _relative(wiki_root, index_path), "line": entry.line}
@@ -840,7 +858,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
     referenced = set()
     for page in pages:
         text = texts.get(page.path, "")
-        for link in extract_wikilinks(text):
+        for link in extract_wikilinks(text, root):
             for candidate in key_to_pages.get(link.target, ()):
                 if candidate != page.path:
                     referenced.add(candidate)
