@@ -178,7 +178,7 @@ def main(argv=None) -> int:
     import wiki_lint
 
     parser = argparse.ArgumentParser(description="Page reviews bound to the exact bytes that were reviewed.")
-    parser.add_argument("--wiki-root", default="wiki")
+    parser.add_argument("--wiki-root", default=None, help="default: wiki_root from wiki.config.json, else wiki")
     parser.add_argument("--config", default=None)
     commands = parser.add_subparsers(dest="command", required=True)
     receipt = commands.add_parser("receipt", help="print the review receipt line for a page as it is now")
@@ -190,7 +190,7 @@ def main(argv=None) -> int:
     queue.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
 
-    wiki_root = Path(args.wiki_root)
+    wiki_root = wiki_lint.default_wiki_root(args)
     if not wiki_root.is_dir():
         print(f"wiki root does not exist or is not a directory: {wiki_root}", file=sys.stderr)
         return 1

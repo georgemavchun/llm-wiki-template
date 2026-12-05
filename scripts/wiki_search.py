@@ -267,7 +267,7 @@ def _name_key(text: str) -> str:
     return _link_key(key)
 
 
-def _claim_view(pages: list, as_of: date) -> tuple[list, list, dict, dict]:
+def _claim_view(pages: list, as_of: date, raw_files=None) -> tuple[list, list, dict, dict]:
     """Claim states on ``as_of``, and each page's text as search should see it.
 
     A ``wiki-claims`` record line is replaced by its ``text`` when the claim is
@@ -276,7 +276,7 @@ def _claim_view(pages: list, as_of: date) -> tuple[list, list, dict, dict]:
     every record line is blanked and no claim state is reported.
     """
     documents = {rel: text for _, _, rel, text in pages}
-    claims, errors = wiki_claims.read_claims(documents, date.today())
+    claims, errors = wiki_claims.read_claims(documents, date.today(), raw_files)
     rows = [] if errors else wiki_claims.snapshot(claims, as_of)
     replacements: dict = defaultdict(dict)
     for row in (*claims.values(), *errors):
@@ -300,7 +300,7 @@ def _claim_view(pages: list, as_of: date) -> tuple[list, list, dict, dict]:
 
 def _claim_links(row: dict) -> set:
     """Pages a current claim names: evidence, ``uses``, ``depends_on`` and claim targets' pages."""
-    targets = {item for item in row.get("evidence", ()) if not item.startswith("conversation:")}
+    targets = {item for item in row.get("evidence", ()) if not item.startswith(("conversation:", "raw/"))}
     for key in wiki_claims.PAGE_EDGES:
         targets.update(row.get(key, ()))
     for key in wiki_claims.CLAIM_EDGES:
@@ -323,7 +323,7 @@ def build_index(wiki_root: Path, config: dict, as_of: date | None = None) -> Ind
         except (OSError, UnicodeDecodeError):
             continue
         pages.append((family, path, path.relative_to(wiki_root).as_posix(), text))
-    claims, claim_errors, texts, claim_states = _claim_view(pages, as_of or date.today())
+    claims, claim_errors, texts, claim_states = _claim_view(pages, as_of or date.today(), wiki_claims.raw_sources(wiki_root))
     claim_links: dict = defaultdict(set)
     for row in claims:
         if row["state"] == "current":

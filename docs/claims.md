@@ -24,7 +24,7 @@ Here the block sits on `concepts/queue-review.md`, so its claims are `queue-revi
 | `id` | yes | Lowercase kebab-case, unique on the page. Keep it when you reword `text`. |
 | `text` | yes | One scoped assertion. |
 | `confidence` | yes | `low`, `medium` or `high`, with the same bar as page `reliability`: `high` needs two independent sources or one primary authoritative source. |
-| `evidence` | yes | Non-empty list of page slugs (usually source pages) or `conversation:YYYY-MM-DD`. Not the claim's own page. |
+| `evidence` | yes | Non-empty list of page slugs (usually source pages), `conversation:YYYY-MM-DD`, or a cleared raw file as `raw/<file>` (a fragment filed by `wiki-ingest-light` has no source page). Not the claim's own page; a raw file must exist and must not be in `raw/inbox/`. |
 | `valid_from` | yes | The date the assertion takes effect, as the evidence states it. If the effective date is unknown, keep the fact in prose. |
 | `confirmed_on` | yes | The date of the latest evidence that confirms it. Not after today; a `conversation:` date may not be later than it. |
 | `valid_until` | no | Exclusive end date. An arrangement that lasts through 30 June ends on `2026-07-01`. |

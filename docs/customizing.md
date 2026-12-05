@@ -26,6 +26,8 @@ The shipped families are `sources`, `entities`, `concepts`, `synthesis`. To add 
 
 Lint flags prose that describes a change of state ("replaced by", "no longer", …) on pages without dated claims. The cue words are English, in `CHANGE_CUES` in `scripts/wiki_review.py`; if your pages are in another language, extend that pattern and record it in `CUSTOMIZATIONS.md`.
 
+`wiki.config.json → wiki_root` names the wiki directory. The scripts, the hooks and CI read it when `--wiki-root` is not given; the skills and docs still write `wiki/` in their paths, so a copy that renames the directory records that in `CUSTOMIZATIONS.md`.
+
 ## Measuring search
 
 `scripts/search_eval.py` reports how often search puts the right page in its top results. Write questions you actually ask, one JSON object per line in `evals/search.jsonl`: `question`, the `variants` an agent would add (translations, synonyms), the `expected` page slug, written down before you look at the results, and optionally a `language` to group the report. The file says what your wiki contains, so treat it as `personal`, like the pages. The report gives Recall@10 with and without variants, and names each miss: `gap` (no such page), `vocabulary` (no shared word; add a variant or a synonym to the page) or `ranking` (found, but ranked too low). `tests/fixtures/search/` holds a small example set.

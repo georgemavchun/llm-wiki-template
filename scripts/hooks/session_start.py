@@ -18,6 +18,7 @@ import os
 import sys
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 REMINDER = "Read wiki/CLAUDE.md before editing the wiki; use the wiki-* skills for every operation."
 
@@ -31,9 +32,10 @@ def build_brief(project_dir: Path) -> str:
     import wiki_lint  # type: ignore  # may not exist yet; caller handles ImportError
 
     config_path = project_dir / "wiki.config.json"
-    config = wiki_lint.load_config(config_path if config_path.exists() else None, "wiki")
-    wiki_root_name = config.get("wiki_root", "wiki") if isinstance(config, dict) else "wiki"
-    wiki_root = project_dir / wiki_root_name
+    # load_config keeps only the lint settings, so the root is read on its own.
+    root = wiki_lint.default_wiki_root(SimpleNamespace(wiki_root=None, config=str(config_path)))
+    wiki_root = root if root.is_absolute() else project_dir / root
+    config = wiki_lint.load_config(config_path if config_path.exists() else None, wiki_root)
     report = wiki_lint.build_report(wiki_root, config, date.today())
     return wiki_lint.format_brief(report)
 

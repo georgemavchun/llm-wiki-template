@@ -124,8 +124,25 @@ def records_in_page(path: str, text: str, today: date, errors: list):
         errors.append({"path": path, "line": start, "detail": "unclosed wiki-claims fence"})
 
 
-def read_claims(documents: dict, today: date) -> tuple:
+def raw_sources(wiki_root: Path) -> frozenset:
+    """Wiki-relative paths (``raw/<file>``) of the cleared raw files a claim may cite."""
+    raw = Path(wiki_root) / "raw"
+    if not raw.is_dir():
+        return frozenset()
+    return frozenset(
+        path.relative_to(wiki_root).as_posix()
+        for path in raw.rglob("*")
+        if path.is_file() and "inbox" not in path.relative_to(raw).parts[:1] and not path.name.startswith(".")
+    )
+
+
+def read_claims(documents: dict, today: date, raw_files=None) -> tuple:
     """Validate claims in a mapping of wiki-relative page paths to Markdown.
+
+    Evidence is a page slug, ``conversation:YYYY-MM-DD`` or a cleared raw file,
+    ``raw/<file>`` (a fragment filed by ingest-light has no source page). With
+    ``raw_files`` (from ``raw_sources``) a raw reference must name one of them;
+    without it only its form is checked.
 
     Returns ``(claims, errors)``: claims keyed by ``page-slug#id``, and a list
     of ``{"path", "line", "detail"}`` findings.
@@ -155,6 +172,15 @@ def read_claims(documents: dict, today: date) -> tuple:
                         flag(row, "conversation evidence postdates confirmed_on")
                 except ValueError:
                     flag(row, "invalid conversation evidence date")
+            elif item.startswith("raw/"):
+                parts = item.split("/")
+                if (
+                    len(parts) < 2
+                    or parts[1] == "inbox"
+                    or any(part in ("", ".", "..") for part in parts)
+                    or (raw_files is not None and item not in raw_files)
+                ):
+                    flag(row, f"missing or uncleared raw evidence: {item}")
             elif item == row["page"] or page_counts[item] != 1:
                 flag(row, f"missing, ambiguous or self-citing evidence: {item}")
         for field in PAGE_EDGES:
@@ -237,7 +263,7 @@ def main(argv=None) -> int:
     import wiki_lint
 
     parser = argparse.ArgumentParser(description="Read dated claims and typed links from wiki pages.")
-    parser.add_argument("--wiki-root", default="wiki")
+    parser.add_argument("--wiki-root", default=None, help="default: wiki_root from wiki.config.json, else wiki")
     parser.add_argument("--config", default=None)
     parser.add_argument("--as-of", default=None, help="effective date, inclusive (default: today)")
     parser.add_argument("--page", help="show only this page's claims")
@@ -251,7 +277,7 @@ def main(argv=None) -> int:
     except ValueError:
         print(f"invalid --as-of value: {args.as_of!r} (expected YYYY-MM-DD)", file=sys.stderr)
         return 1
-    wiki_root = Path(args.wiki_root)
+    wiki_root = wiki_lint.default_wiki_root(args)
     if not wiki_root.is_dir():
         print(f"wiki root does not exist or is not a directory: {wiki_root}", file=sys.stderr)
         return 1
@@ -269,7 +295,7 @@ def main(argv=None) -> int:
         print(f"could not read wiki: {error}", file=sys.stderr)
         return 1
 
-    claims, errors = read_claims(documents, today)
+    claims, errors = read_claims(documents, today, raw_sources(wiki_root))
     rows = [] if errors else snapshot(claims, as_of)
     if args.page:
         rows = [row for row in rows if row["page"] == args.page]

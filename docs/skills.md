@@ -22,7 +22,7 @@ For: adding one substantive source (a file, URL, PDF, transcript, or a long past
 Say: "ingest this", "add this source", "process the inbox", "drain the inbox", "read this into the wiki".
 Inputs: a file already in `wiki/raw/inbox/`, a path, a URL, or pasted text.
 Writes: a page under `wiki/sources/`; surgical edits to entity and concept pages; `wiki/INDEX.md`; one `wiki/LOG.md` entry.
-Never: writes into `wiki/raw/` before the scanner clears the file; marks a page `reliability: high` from one source; rewrites an existing page instead of editing it surgically.
+Never: writes into `wiki/raw/` before the scanner clears the file; marks a page `reliability: high` from one source that is not primary and authoritative; rewrites an existing page instead of editing it surgically.
 Runs: `scripts/privacy_preflight.py`; for transcripts, `scripts/validate_privacy_ledger.py`; `scripts/new_page.py`; `scripts/wiki_lint.py --brief` to verify.
 
 > You: "ingest the inbox"
@@ -165,7 +165,7 @@ Full detail: [../.claude/skills/wiki-share/SKILL.md](../.claude/skills/wiki-shar
 | `scripts/raw_move.py` | `admit`: rescan a cleared source from `wiki/raw/inbox/` or `.staging/` and move it into `wiki/raw/`, never overwriting; `block`: move a blocked inbox file to `.staging/blocked/`. A shell `mv` cannot do either: Claude Code applies the `Edit(./wiki/raw/**)` deny rule to it | `0` moved, `2` blocked by the scan, `1` refused |
 | `scripts/validate_privacy_ledger.py` | Validate a transcript classification ledger against its source's hash and line count | `0` valid, `2` invalid, `3` valid but contains quarantine, `1` could not run |
 | `scripts/hooks/guard_write.py` | Claude Code `PreToolUse` hook: blocks writes under `wiki/raw/` and writes that trip the scanner | `0` allow, `2` block; an internal error exits `1` (non-blocking) |
-| `scripts/hooks/after_write.py` | Claude Code `PostToolUse` hook: after a write to `wiki/LOG.md` (a file tool, or a shell redirect or `tee` into it), runs lint and gives the agent the error counts per key, never page paths or text | always `0`; a lint failure is reported to the agent |
+| `scripts/hooks/after_write.py` | Claude Code `PostToolUse` hook: after a write to `wiki/LOG.md` (a file tool, or a shell redirect or `tee` into it), runs lint and gives the agent the error counts per key, split between the pages the new log entry links and the rest, never page paths or text | always `0`; a lint failure is reported to the agent |
 | `scripts/hooks/session_start.py` | Claude Code `SessionStart` hook: prints the wiki status brief | always `0` |
 | `scripts/hooks/pre-commit` | git hook: staging-area check, raw add-only check, scanner, optional gitleaks | `0` ok, `1` blocked |
 
