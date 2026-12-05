@@ -26,15 +26,28 @@ Text is case-folded with ``ё`` read as ``е``; a trailing ``s`` is dropped from
 words longer than four letters; ``term*`` matches every word that starts with
 ``term``. Query words in ``STOPWORDS`` (English function words) are ignored.
 
+Dated claims (``docs/claims.md``) are read on one date, ``--as-of`` (default
+today): a claim record is searched by its ``text`` while it is current on that
+date and left out otherwise, the pages a current claim names count as links,
+and each hit reports its claims by state. ``--related-to`` lists typed links
+instead of searching text: the claims that ``supersedes``, ``contradicts``,
+``uses``, ``depends_on`` or cite as ``evidence`` a page or ``page#claim``
+(``incoming``), or those a page's own claims hold (``outgoing``); ``cites``
+follows ``sources:`` lists.
+
 CLI::
 
     python3 scripts/wiki_search.py "query" [--variant "other wording" ...]
-        [--type source|entity|concept|synthesis] [--top 10]
+        [--type source|entity|concept|synthesis] [--top 10] [--as-of YYYY-MM-DD]
         [--wiki-root wiki] [--config PATH] [--format text|json]
+    python3 scripts/wiki_search.py --related-to SLUG[#CLAIM] --relation RELATION
+        [--direction incoming|outgoing] [--as-of YYYY-MM-DD] [--format text|json]
 
 Prints ``no matches`` and exits ``0`` when the wiki is empty or nothing
-matches. Public API: ``build_index(wiki_root, config) -> Index``,
-``search(index, query, top, variants, page_type) -> list[dict]`` and
+matches; ``--related-to`` exits ``1`` for an unknown page or claim, or when a
+claim record is invalid. Public API: ``build_index(wiki_root, config, as_of)
+-> Index``, ``search(index, query, top, variants, page_type) -> list[dict]``,
+``related(index, target, relation, direction) -> list[dict]`` and
 ``query_terms(text) -> list[str]``.
 
 Python 3.9+ standard library only.
@@ -44,12 +57,19 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from datetime import date
 import json
 import math
 import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    import wiki_claims
+except ImportError:  # imported from outside scripts/
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import wiki_claims
 
 K1 = 1.5
 B = 0.75
@@ -100,6 +120,8 @@ class Doc:
     text: str = ""
     body_line: int = 0
     links: set = field(default_factory=set)
+    sources: list = field(default_factory=list)
+    claims: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -110,6 +132,9 @@ class Index:
     n_docs: int = 0
     names: dict = field(default_factory=dict)
     neighbors: dict = field(default_factory=dict)
+    aliases: dict = field(default_factory=dict)
+    claims: list = field(default_factory=list)
+    claim_errors: list = field(default_factory=list)
 
 
 def normalize(text: str) -> str:
@@ -246,19 +271,70 @@ def _name_key(text: str) -> str:
     return _link_key(key)
 
 
-def build_index(wiki_root: Path, config: dict) -> Index:
+def _claim_view(pages: list, as_of: date) -> tuple[list, list, dict, dict]:
+    """Claim states on ``as_of``, and each page's text as search should see it.
+
+    A ``wiki-claims`` record line is replaced by its ``text`` when the claim is
+    current on ``as_of`` and blanked otherwise, so search finds what applied on
+    that date and line numbers stay the page's own. When any record is invalid,
+    every record line is blanked and no claim state is reported.
+    """
+    documents = {rel: text for _, _, rel, text in pages}
+    claims, errors = wiki_claims.read_claims(documents, date.today())
+    rows = [] if errors else wiki_claims.snapshot(claims, as_of)
+    replacements: dict = defaultdict(dict)
+    for row in (*claims.values(), *errors):
+        replacements[row["path"]][row["line"]] = ""
+    states: dict = defaultdict(Counter)
+    for row in rows:
+        states[row["path"]][row["state"]] += 1
+        if row["state"] == "current":
+            replacements[row["path"]][row["line"]] = " ".join(row["text"].split())
+    texts = {}
+    for rel, text in documents.items():
+        if rel in replacements:
+            lines = text.splitlines()
+            for line, value in replacements[rel].items():
+                if 0 < line <= len(lines):
+                    lines[line - 1] = value
+            text = "\n".join(lines)
+        texts[rel] = text
+    return rows, errors, texts, states
+
+
+def _claim_links(row: dict) -> set:
+    """Pages a current claim names: evidence, ``uses``, ``depends_on`` and claim targets' pages."""
+    targets = {item for item in row.get("evidence", ()) if not item.startswith("conversation:")}
+    for key in wiki_claims.PAGE_EDGES:
+        targets.update(row.get(key, ()))
+    for key in wiki_claims.CLAIM_EDGES:
+        targets.update(ref.partition("#")[0] for ref in row.get(key, ()))
+    return targets
+
+
+def build_index(wiki_root: Path, config: dict, as_of: date | None = None) -> Index:
+    """Index the content pages; claim states and claim text are taken on ``as_of`` (default today)."""
     page_families = config.get("page_families") or DEFAULT_PAGE_FAMILIES
 
     docs: list[Doc] = []
     doc_freq: dict = {}
     total_length = 0
 
+    pages = []
     for family, path in _iter_pages(wiki_root, page_families):
         try:
             text = path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             continue
+        pages.append((family, path, path.relative_to(wiki_root).as_posix(), text))
+    claims, claim_errors, texts, claim_states = _claim_view(pages, as_of or date.today())
+    claim_links: dict = defaultdict(set)
+    for row in claims:
+        if row["state"] == "current":
+            claim_links[row["path"]].update(_claim_links(row))
 
+    for family, path, rel, _ in pages:
+        text = texts[rel]
         frontmatter, body, body_line = _split_page(text)
         title = frontmatter.get("title", "").strip().strip('"').strip("'") or path.stem
         tags = parse_tags(frontmatter.get("tags", "[]"))
@@ -279,11 +355,12 @@ def build_index(wiki_root: Path, config: dict) -> Index:
 
         family_dir = wiki_root / family
         slug = path.relative_to(family_dir).with_suffix("").as_posix()
-        links = _body_wikilinks(body) | set(parse_tags(frontmatter.get("sources", "[]")))
+        sources = parse_tags(frontmatter.get("sources", "[]"))
+        links = _body_wikilinks(body) | set(sources) | claim_links.get(rel, set())
 
         docs.append(
             Doc(
-                path=path.relative_to(wiki_root).as_posix(),
+                path=rel,
                 slug=slug,
                 title=title,
                 term_freqs=term_freqs,
@@ -292,6 +369,8 @@ def build_index(wiki_root: Path, config: dict) -> Index:
                 text=text,
                 body_line=body_line,
                 links=links,
+                sources=sources,
+                claims=dict(claim_states.get(rel, {})),
             )
         )
         for term in term_freqs:
@@ -299,7 +378,10 @@ def build_index(wiki_root: Path, config: dict) -> Index:
 
     n_docs = len(docs)
     avg_doc_length = (total_length / n_docs) if n_docs else 0.0
-    index = Index(docs=docs, doc_freq=doc_freq, avg_doc_length=avg_doc_length, n_docs=n_docs)
+    index = Index(
+        docs=docs, doc_freq=doc_freq, avg_doc_length=avg_doc_length, n_docs=n_docs,
+        claims=claims, claim_errors=claim_errors,
+    )
     _link_pages(index)
     return index
 
@@ -326,12 +408,25 @@ def _link_pages(index: Index) -> None:
                 neighbors[other].add(number)
     index.names = dict(names)
     index.neighbors = dict(neighbors)
+    index.aliases = dict(aliases)
+
+
+def page_number(index: Index, reference: str):
+    """The one page a slug, stem, wiki-relative path or ``[[link]]`` names, or None."""
+    matching = index.aliases.get(_name_key(reference), set())
+    return next(iter(matching)) if len(matching) == 1 else None
+
+
+def _prefixes(term: str) -> tuple:
+    """``status*`` must reach the indexed ``statu`` (a trailing s is folded off) as well as ``statuses``."""
+    stem = term[:-1]
+    return tuple(dict.fromkeys((stem, _fold(stem))))
 
 
 def _expand(index: Index, term: str) -> list[str]:
     if term.endswith("*"):
-        stem = term[:-1]
-        return sorted(t for t in index.doc_freq if t.startswith(stem))
+        prefixes = _prefixes(term)
+        return sorted(t for t in index.doc_freq if t.startswith(prefixes))
     return [term] if term in index.doc_freq else []
 
 
@@ -365,7 +460,7 @@ def matching_lines(doc: Doc, forms: list, limit: int = 3) -> list[int]:
     """Up to ``limit`` line numbers (1-based) holding a query term, body first."""
     terms = {term for terms in forms for term in terms}
     exact = {term for term in terms if not term.endswith("*")}
-    prefixes = tuple(term[:-1] for term in terms if term.endswith("*"))
+    prefixes = tuple(p for term in terms if term.endswith("*") for p in _prefixes(term))
     lines = doc.text.splitlines()
     found = []
     for i in (*range(doc.body_line, len(lines)), *range(doc.body_line)):
@@ -438,10 +533,74 @@ def search(
             "signals": sorted(signals[number]),
             "matched_terms": matched.get(number, []),
         }
+        if doc.claims:
+            hit["claims"] = {state: doc.claims[state] for state in wiki_claims.STATES if doc.claims.get(state)}
         if include_lines:
             hit["lines"] = matching_lines(doc, forms)
         results.append(hit)
     return results
+
+
+RELATIONS = (*wiki_claims.CLAIM_EDGES, *wiki_claims.PAGE_EDGES, "evidence", "cites")
+
+
+def related(index: Index, target: str, relation: str, direction: str = "incoming") -> list[dict]:
+    """Typed links to (``incoming``) or from (``outgoing``) a page or a ``page#claim``.
+
+    Claim relations (``supersedes``, ``contradicts``, ``uses``, ``depends_on``,
+    ``evidence``) come from claims current on the index date; ``supersedes``
+    also keeps superseded and expired claims, since a replacement stays part
+    of the lineage. ``cites`` is the ``sources:`` lists of the pages as they are.
+    Raises ``ValueError`` for an unknown endpoint or when claims are invalid.
+    """
+    page_part, hash_sign, claim_id = target.partition("#")
+    number = page_number(index, page_part)
+    if number is None:
+        raise ValueError(f"unknown page or claim: {target}")
+    stem = Path(index.docs[number].path).stem
+    target = stem + hash_sign + claim_id  # claims address pages by filename stem
+    if relation != "cites" and index.claim_errors:
+        raise ValueError("invalid wiki-claims records: run python3 scripts/wiki_claims.py for details")
+    if claim_id and target not in {row["ref"] for row in index.claims}:
+        raise ValueError(f"unknown page or claim: {target}")
+    matches = []
+    if relation == "cites":
+        for subject, doc in enumerate(index.docs):
+            for source in doc.sources:
+                if direction == "incoming":
+                    hit = page_number(index, source) == number
+                else:
+                    hit = subject == number
+                if hit:
+                    matches.append({
+                        "subject": Path(doc.path).stem, "relation": "cites", "target": source,
+                        "path": doc.path, "line": _frontmatter_line(doc.text, source),
+                    })
+        return matches
+    for row in index.claims:
+        if row["state"] != "current" and (relation != "supersedes" or row["state"] == "future"):
+            continue
+        for other in row.get(relation, ()):
+            endpoint = other if direction == "incoming" else row["ref"]
+            if target in (endpoint, endpoint.partition("#")[0]):
+                matches.append({
+                    "subject": row["ref"], "relation": relation, "target": other,
+                    "path": row["path"], "line": row["line"],
+                    "subject_state": row["state"], "review": row["review"],
+                })
+    return matches
+
+
+def _frontmatter_line(text: str, value: str):
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    for number, line in enumerate(lines[1:], 2):
+        if line.strip() == "---":
+            break
+        if value in line:
+            return number
+    return None
 
 
 def resolve_wiki(wiki_root_arg, config_arg, repo_root: Path) -> tuple[Path, dict]:
@@ -452,9 +611,21 @@ def resolve_wiki(wiki_root_arg, config_arg, repo_root: Path) -> tuple[Path, dict
     return wiki_root, config
 
 
+def _iso_date(value: str) -> date:
+    try:
+        return wiki_claims.iso_date(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid date {value!r} (expected YYYY-MM-DD)") from None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Search wiki content pages (BM25, exact names, one-hop links).")
-    parser.add_argument("query")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("query", nargs="?")
+    mode.add_argument("--related-to", metavar="TARGET", help="a page slug or page#claim: list its typed links")
+    parser.add_argument("--relation", choices=RELATIONS, help="the typed link to follow, with --related-to")
+    parser.add_argument("--direction", choices=("incoming", "outgoing"), default="incoming")
+    parser.add_argument("--as-of", type=_iso_date, default=None, help="date for claim states (default: today)")
     parser.add_argument(
         "--variant", action="append", default=[],
         help="another wording of the question: a translation, synonym or expansion; repeatable",
@@ -467,13 +638,42 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.top < 1:
         parser.error("--top must be positive")
+    if bool(args.related_to) != bool(args.relation):
+        parser.error("--related-to and --relation go together")
+    if args.related_to and (args.page_type or args.variant):
+        parser.error("--type and --variant apply to text queries")
+    if args.relation == "cites" and args.as_of:
+        parser.error("cites reads sources: lists as they are now; check out an older commit for a past date")
 
     wiki_root, config = resolve_wiki(args.wiki_root, args.config, Path.cwd())
     page_types = sorted(set((config.get("page_families") or DEFAULT_PAGE_FAMILIES).values()))
     if args.page_type and args.page_type not in page_types:
         parser.error(f"--type must be one of: {', '.join(page_types)}")
 
-    index = build_index(wiki_root, config)
+    index = build_index(wiki_root, config, args.as_of)
+    if args.related_to:
+        try:
+            rows = related(index, args.related_to, args.relation, args.direction)
+        except ValueError as error:
+            print(f"wiki search: {error}", file=sys.stderr)
+            return 1
+        if args.format == "json":
+            print(json.dumps(rows, ensure_ascii=False))
+        elif not rows:
+            print("no matching typed links")
+        else:
+            for row in rows:
+                state = f" [{row['subject_state']}]" if row.get("subject_state", "current") != "current" else ""
+                where = f"{row['path']}:{row['line']}" if row["line"] else row["path"]
+                print(f"{row['subject']} {row['relation']} {row['target']}{state}  ({where})")
+        return 0
+
+    if index.claim_errors:
+        print(
+            "wiki search: invalid wiki-claims records; claim text and states are left out. "
+            "Run python3 scripts/wiki_claims.py for details.",
+            file=sys.stderr,
+        )
     results = search(index, args.query, top=args.top, variants=args.variant, page_type=args.page_type)
 
     if not results:
@@ -485,7 +685,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         for r in results:
             lines = ",".join(map(str, r["lines"])) or "-"
-            print(f"{r['score']:6.3f}  {r['path']}  — {r['title']}  [{', '.join(r['signals'])}; lines {lines}]")
+            claims = "".join(f"; {n} {state}" for state, n in r.get("claims", {}).items())
+            print(f"{r['score']:6.3f}  {r['path']}  — {r['title']}  [{', '.join(r['signals'])}; lines {lines}{claims}]")
 
     return 0
 

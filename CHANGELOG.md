@@ -4,6 +4,8 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+- Search reads dated claims. `wiki_search.py --as-of DATE` (default today) searches a claim's `text` only while the claim is current on that date, never indexes the record's other fields, counts the pages a current claim names as links, and reports each hit's claims by state. `--related-to SLUG[#CLAIM] --relation supersedes|contradicts|uses|depends_on|evidence|cites [--direction incoming|outgoing]` lists typed links; `supersedes` keeps the replaced lineage. A page with a `wiki-claims` block no longer matches the JSON field names in it. See `docs/claims.md`.
+
 ## 0.2.1 — 2026-12-05
 
 Upgrading a copy from 0.2.0: copy `scripts/`, `.claude/`, `tests/` and `.github/workflows/` over your own, and the root `CLAUDE.md` changes (`raw_move.py` in the scripts list and commands) by hand. No schema or page change.

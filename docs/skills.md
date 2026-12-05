@@ -153,7 +153,7 @@ Full detail: [../.claude/skills/wiki-share/SKILL.md](../.claude/skills/wiki-shar
 | Script | Purpose | Exit codes |
 |---|---|---|
 | `scripts/wiki_lint.py` | Deterministic health check: frontmatter, enums, caps, broken links, index membership, staleness (renewed by review receipts), placeholders, dated claims, change language without claims | `0` clean, `2` errors, `1` could not run |
-| `scripts/wiki_search.py` | Search over wiki content pages: BM25 keywords, exact title or slug, one-hop links; `--variant` adds wordings such as translations, `term*` matches prefixes | `0` always, `2` invalid arguments |
+| `scripts/wiki_search.py` | Search over wiki content pages: BM25 keywords, exact title or slug, one-hop links; `--variant` adds wordings such as translations, `term*` matches prefixes; `--as-of` reads dated claims on a date; `--related-to` lists typed links | `0` success, `1` unknown `--related-to` target or invalid claims, `2` invalid arguments |
 | `scripts/search_eval.py` | Recall@k of search on an evaluation set of questions with their expected pages, with and without variants, misses classified as gap, vocabulary or ranking | `0` report, `1` could not run |
 | `scripts/git_stage_hunks.py` | Stage only your own hunks of a file other sessions also changed, such as `wiki/LOG.md`; dry run by default | `0` selected (staged with `--apply`), `1` nothing matched, `2` refused or error |
 | `scripts/ingest_claim.py` | Claim recordings for one batch-ingest run (`claim`, `check`, `release`) so parallel runs never ingest the same one | `0` all granted, `3` some refused, `1` error |

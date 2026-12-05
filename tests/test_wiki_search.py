@@ -270,5 +270,182 @@ class WikiSearchCliTests(unittest.TestCase):
         self.assertEqual(len(payload), 2)
 
 
+def _claim(claim_id, text, valid_from, evidence, **links):
+    record = {"id": claim_id, "text": text, "confidence": "medium", "evidence": evidence,
+              "valid_from": valid_from, "confirmed_on": valid_from, **links}
+    return json.dumps(record)
+
+
+def _plain(title, page_type, sources, body):
+    return (
+        f'---\ntitle: "{title}"\npage_type: {page_type}\nreliability: medium\nsensitivity: personal\n'
+        f"sources: {json.dumps(sources)}\ncreated: 2026-10-01\nupdated: 2026-11-20\ntags: []\n---\n\n"
+        f"# {title}\n\n{body}\n"
+    )
+
+
+class ClaimsSearchTests(unittest.TestCase):
+    """Claims read on one date: daily review (Oct 1), then weekly (Nov 10), then twice a week (Nov 20)."""
+
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        self.root = Path(self.tempdir.name)
+        self.wiki_root = self.root / "wiki"
+        (self.root / "wiki.config.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+        _write(self.wiki_root / "sources" / "october-meeting.md",
+               _plain("October meeting", "source", ["raw/october.md"], "Coordinators met."))
+        _write(self.wiki_root / "sources" / "november-meeting.md",
+               _plain("November meeting", "source", ["raw/november.md"], "Coordinators met again."))
+        _write(self.wiki_root / "entities" / "rota-tool.md",
+               _plain("Rota tool", "entity", ["conversation:2026-11-20"], "Spreadsheet listing who is on duty."))
+        block = "\n".join([
+            "```wiki-claims",
+            _claim("daily-review", "The team reviews the queue daily.", "2026-10-01", ["october-meeting"]),
+            _claim("weekly-review", "The team reviews the queue weekly.", "2026-11-10", ["november-meeting"],
+                   supersedes=["queue-review#daily-review"]),
+            _claim("twice-weekly", "The team reviews the queue twice a week.", "2026-11-20", ["november-meeting"],
+                   supersedes=["queue-review#weekly-review"], depends_on=["rota-tool"]),
+            "```",
+        ])
+        _write(self.wiki_root / "concepts" / "queue-review.md",
+               _plain("Queue review", "concept", ["sources/october-meeting.md", "sources/november-meeting.md"],
+                      "How the team checks its queue.\n\n" + block))
+
+    def index(self, day):
+        return wiki_search.build_index(self.wiki_root, CONFIG, wiki_search.date.fromisoformat(day))
+
+    def _run(self, args):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)] + args, cwd=str(self.root), capture_output=True,
+            encoding="utf-8", env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+        )
+
+    def test_claim_text_is_searched_only_while_current(self):
+        expectations = {
+            "2026-10-15": ({"daily"}, {"current": 1, "future": 2}),
+            "2026-11-15": ({"weekly"}, {"current": 1, "superseded": 1, "future": 1}),
+            "2026-12-01": ({"twice"}, {"current": 1, "superseded": 2}),
+        }
+        for day, (found, states) in expectations.items():
+            index = self.index(day)
+            for word in ("daily", "weekly", "twice"):
+                with self.subTest(day=day, word=word):
+                    hits = wiki_search.search(index, word, lexical_only=True)
+                    self.assertEqual([h["slug"] for h in hits], ["queue-review"] if word in found else [])
+                    if hits:
+                        self.assertEqual(hits[0]["claims"], states)
+
+    def test_record_fields_are_not_indexed_and_lines_keep_their_numbers(self):
+        index = self.index("2026-12-01")
+        self.assertEqual(wiki_search.search(index, "confidence evidence valid_from", lexical_only=True), [])
+        hit, = wiki_search.search(index, "twice", lexical_only=True)
+        text = (self.wiki_root / "concepts" / "queue-review.md").read_text(encoding="utf-8").splitlines()
+        self.assertIn("twice-weekly", text[hit["lines"][0] - 1])
+
+    def test_current_claims_add_links(self):
+        for day, linked in (("2026-11-15", False), ("2026-12-01", True)):
+            with self.subTest(day=day):
+                hits = {h["slug"]: h for h in wiki_search.search(self.index(day), "spreadsheet duty")}
+                self.assertEqual("queue-review" in hits and "link" in hits["queue-review"]["signals"], linked)
+
+    def test_related_follows_typed_links_on_the_date(self):
+        def edges(day, target, relation, direction="incoming"):
+            rows = wiki_search.related(self.index(day), target, relation, direction)
+            return [(row["subject"], row["target"]) for row in rows]
+
+        self.assertEqual(edges("2026-10-15", "queue-review#daily-review", "supersedes"), [])
+        self.assertEqual(edges("2026-12-01", "queue-review#daily-review", "supersedes"),
+                         [("queue-review#weekly-review", "queue-review#daily-review")])
+        self.assertEqual(edges("2026-12-01", "rota-tool", "depends_on"),
+                         [("queue-review#twice-weekly", "rota-tool")])
+        self.assertEqual(edges("2026-11-15", "rota-tool", "depends_on"), [])
+        self.assertEqual(edges("2026-11-15", "november-meeting", "evidence"),
+                         [("queue-review#weekly-review", "november-meeting")])
+        self.assertEqual(edges("2026-12-01", "queue-review", "depends_on", "outgoing"),
+                         [("queue-review#twice-weekly", "rota-tool")])
+        self.assertEqual(edges("2026-12-01", "october-meeting", "cites"),
+                         [("queue-review", "sources/october-meeting.md")])
+        self.assertEqual(edges("2026-12-01", "rota-tool", "cites", "outgoing"),
+                         [("rota-tool", "conversation:2026-11-20")])
+        with self.assertRaisesRegex(ValueError, "unknown page or claim"):
+            edges("2026-12-01", "queue-review#missing", "supersedes")
+
+    def test_related_resolves_nested_slugs_and_never_lists_self_citations(self):
+        _write(self.wiki_root / "entities" / "tools" / "label-printer.md",
+               _plain("Label printer", "entity", ["sources/november-meeting.md"], "Prints shelf labels."))
+        _write(self.wiki_root / "sources" / "repair-night.md",
+               _plain("Repair night", "source", ["raw/repair-night.md"], "Six wheels trued."))
+        index = self.index("2026-12-01")
+        for target in ("tools/label-printer", "entities/tools/label-printer", "label-printer", "[[label-printer]]"):
+            with self.subTest(target=target):
+                rows = wiki_search.related(index, target, "cites", "outgoing")
+                self.assertEqual([(r["subject"], r["target"]) for r in rows],
+                                 [("label-printer", "sources/november-meeting.md")])
+        self.assertEqual(wiki_search.related(index, "repair-night", "cites"), [])
+        self.assertEqual(
+            sorted(r["subject"] for r in wiki_search.related(index, "sources/november-meeting", "cites")),
+            ["label-printer", "queue-review"],
+        )
+
+    def test_prefix_terms_reach_words_whose_trailing_s_was_folded(self):
+        _write(self.wiki_root / "concepts" / "status.md",
+               _plain("Ticket status", "concept", ["conversation:2026-11-20"], "Every ticket has a status."))
+        index = self.index("2026-12-01")
+        for query in ("status", "status*", "statu*"):
+            with self.subTest(query=query):
+                hit = wiki_search.search(index, query, lexical_only=True)[0]
+                self.assertEqual(hit["slug"], "status")
+                self.assertTrue(hit["lines"])
+
+    def test_invalid_claims_leave_claim_text_and_states_out(self):
+        page = self.wiki_root / "concepts" / "queue-review.md"
+        page.write_text(page.read_text(encoding="utf-8").replace('"medium"', '"certain"', 1), encoding="utf-8")
+        index = self.index("2026-10-15")
+        self.assertTrue(index.claim_errors)
+        self.assertEqual(wiki_search.search(index, "daily"), [])
+        self.assertNotIn("claims", wiki_search.search(index, "queue review")[0])
+        for target in ("rota-tool", "queue-review#daily-review"):
+            with self.assertRaisesRegex(ValueError, "invalid wiki-claims"):
+                wiki_search.related(index, target, "depends_on")
+        self.assertEqual(len(wiki_search.related(index, "october-meeting", "cites")), 1)
+        result = self._run(["queue review", "--as-of", "2026-10-15"])
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("invalid wiki-claims records", result.stderr)
+
+    def test_cli(self):
+        text = self._run(["weekly", "--as-of", "2026-11-15"])
+        self.assertEqual(text.returncode, 0, text.stderr)
+        self.assertIn("concepts/queue-review.md", text.stdout)
+        self.assertIn("; 1 future; 1 current; 1 superseded]", text.stdout)
+
+        lineage = self._run(["--related-to", "queue-review#daily-review", "--relation", "supersedes",
+                             "--as-of", "2026-12-01"])
+        self.assertEqual(lineage.returncode, 0, lineage.stderr)
+        self.assertEqual(lineage.stdout.strip(),
+                         "queue-review#weekly-review supersedes queue-review#daily-review [superseded]  "
+                         "(concepts/queue-review.md:18)")
+        payload = json.loads(self._run(["--related-to", "rota-tool", "--relation", "depends_on",
+                                        "--format", "json"]).stdout)
+        self.assertEqual([row["subject"] for row in payload], ["queue-review#twice-weekly"])
+        none = self._run(["--related-to", "rota-tool", "--relation", "uses"])
+        self.assertEqual(none.stdout.strip(), "no matching typed links")
+
+        unknown = self._run(["--related-to", "nowhere", "--relation", "uses"])
+        self.assertEqual(unknown.returncode, 1)
+        self.assertIn("unknown page or claim: nowhere", unknown.stderr)
+        for bad in (
+            ["--related-to", "rota-tool"],
+            ["weekly", "--relation", "uses"],
+            ["weekly", "--related-to", "rota-tool", "--relation", "uses"],
+            ["--related-to", "rota-tool", "--relation", "cites", "--as-of", "2026-11-15"],
+            ["--related-to", "rota-tool", "--relation", "uses", "--type", "entity"],
+            ["weekly", "--as-of", "2026-02-30"],
+            [],
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(self._run(bad).returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
