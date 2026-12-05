@@ -4,6 +4,10 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+## 0.2.3 — 2026-12-05
+
+Upgrading a copy from 0.2.2: copy `scripts/`, `.claude/`, `tests/` and `docs/` over your own, and merge by hand one line in the root `CLAUDE.md` (the post-write rule) and one in `wiki/CLAUDE.md` (the "must not" item on `high`). No page change.
+
 - Schema: `reliability: high` on one source is allowed when that source is primary and authoritative, as the page conventions already said; the "must not" list, the `wiki-ingest` skill and `docs/skills.md` no longer forbid it. Copies merge the `wiki/CLAUDE.md` line by hand.
 - A dated claim can cite a cleared raw file, `"evidence": ["raw/<file>"]`, so a fragment filed by `wiki-ingest-light`, which has no source page, can back a claim. Lint, search and `wiki_claims.py` check that the file exists outside `raw/inbox/`.
 - The post-write hook splits its error counts between the pages the new log entry links and the rest, and tells the agent to leave the rest alone unless it knows they are its own: with parallel sessions, lint also sees another session's unfinished pages.
