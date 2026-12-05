@@ -8,7 +8,7 @@
 #   1. Refuse to commit anything staged under .staging/.
 #   2. Refuse a modify/delete/rename/copy of an existing file under
 #      <wiki_root>/raw/ unless WIKI_ALLOW_RAW_CHANGE=1 is set.
-#   3. Run scripts/privacy_preflight.py --quiet over every added/modified
+#   3. Run scripts/privacy_preflight.py --quiet --staged over every added/modified
 #      staged file under <wiki_root>/.
 #   4. Run gitleaks over the staged diff if it is on PATH.
 #
@@ -115,7 +115,7 @@ while IFS= read -r wf; do
 done < "$tmp_dir/wiki_files"
 
 if [ "$#" -gt 0 ]; then
-    scan_output=$(python3 scripts/privacy_preflight.py --quiet "$@" 2>&1)
+    scan_output=$(python3 scripts/privacy_preflight.py --quiet --staged "$@" 2>&1)
     scan_status=$?
     if [ "$scan_status" -eq 2 ]; then
         printf '%s\n' "$scan_output" >&2

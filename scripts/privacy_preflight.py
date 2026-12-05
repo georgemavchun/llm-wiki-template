@@ -26,6 +26,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import unicodedata
 from dataclasses import asdict, dataclass
@@ -181,7 +182,10 @@ PATTERNS = (
     ),
 )
 
-PAN_CANDIDATE = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+# A card number stands on its own: digits glued to letters or more digits are
+# part of something else, such as a hex digest (a review receipt's sha256 holds
+# a Luhn-valid run of 13+ digits about once in 300).
+PAN_CANDIDATE = re.compile(r"(?<![0-9A-Za-z])(?:\d[ -]?){12,18}\d(?![0-9A-Za-z])")
 IBAN_CANDIDATE = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b", re.I)
 MULTILINE_REASON_CODES = {
     "explicit-no-record-en",
@@ -284,15 +288,28 @@ def scan_file(path: str) -> dict[str, object]:
 
     Returns a per-file record: {"path": ..., "status": ..., "findings": [...], "source": {...}?}.
     """
-    file_path = Path(path)
-
-    if is_binary_path(file_path):
+    if is_binary_path(Path(path)):
         return {"path": path, "status": "skipped", "findings": []}
-
     try:
-        raw = file_path.read_bytes()
+        raw = Path(path).read_bytes()
     except OSError:
         return {"path": path, "status": "error", "findings": []}
+    return scan_bytes(raw, path)
+
+
+def read_staged(path: str) -> Optional[bytes]:
+    """The bytes of ``path`` as staged in the git index, or None when it is not staged."""
+    try:
+        result = subprocess.run(["git", "show", f":{Path(path).as_posix()}"], capture_output=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return result.stdout
+
+
+def scan_bytes(raw: bytes, path: str) -> dict[str, object]:
+    """Scan ``raw`` as the content of ``path``: the work of :func:`scan_file` after reading."""
+    if is_binary_path(Path(path)):
+        return {"path": path, "status": "skipped", "findings": []}
 
     if is_binary_bytes(raw):
         return {"path": path, "status": "skipped", "findings": []}
@@ -660,6 +677,11 @@ def main(argv: list[str] | None = None) -> int:
         "--stdin", action="store_true", help="Also scan standard input as '<stdin>'."
     )
     parser.add_argument(
+        "--staged",
+        action="store_true",
+        help="Scan each FILE as staged in the git index, not as it is on disk (the pre-commit hook).",
+    )
+    parser.add_argument(
         "--allowlist",
         metavar="PATH",
         help="Override the configured privacy.allowlist path.",
@@ -689,9 +711,14 @@ def main(argv: list[str] | None = None) -> int:
 
     records: list[dict[str, object]] = []
     for path in args.files:
-        record = scan_file(path)
+        if args.staged:
+            raw = read_staged(path)
+            record = {"path": path, "status": "error", "findings": []} if raw is None else scan_bytes(raw, path)
+        else:
+            raw = None
+            record = scan_file(path)
         if allowlist and record["status"] == "blocked":
-            text = _read_text_quietly(path)
+            text = raw.decode("utf-8") if raw is not None else _read_text_quietly(path)
             if text is not None:
                 record = _apply_allowlist_to_record(record, path, text, config_dir, allowlist)
         records.append(record)

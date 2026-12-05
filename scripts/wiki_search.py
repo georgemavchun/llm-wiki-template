@@ -67,9 +67,11 @@ from pathlib import Path
 
 try:
     import wiki_claims
+    import wiki_lint
 except ImportError:  # imported from outside scripts/
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import wiki_claims
+    import wiki_lint
 
 K1 = 1.5
 B = 0.75
@@ -80,8 +82,6 @@ SIGNAL_WEIGHTS = {"exact": 1.0, "bm25": 1.0, "link": 0.25}
 LINK_SEEDS = 5
 MIN_RANK_DEPTH = 30
 
-SUPPORT_BASENAMES = {"README.md", "CLAUDE.md", "AGENTS.md"}
-EXCLUDED_DIR_PARTS = {"raw", "_templates"}
 
 DEFAULT_PAGE_FAMILIES = {
     "sources": "source",
@@ -217,20 +217,16 @@ def parse_tags(raw: str) -> list[str]:
     return [p for p in parts if p]
 
 
-def _iter_pages(wiki_root: Path, page_families: dict) -> list[tuple[str, Path]]:
+def _iter_pages(wiki_root: Path, page_families: dict, config: dict | None = None) -> list[tuple[str, Path]]:
+    """The content pages, by lint's rule (``wiki_lint.is_content_page``)."""
     pages = []
     for family in sorted(page_families):
         family_dir = wiki_root / family
         if not family_dir.is_dir():
             continue
         for path in sorted(family_dir.rglob("*.md")):
-            if path.name in SUPPORT_BASENAMES:
-                continue
-            if path.name.startswith("INDEX") or path.name.startswith("LOG"):
-                continue
-            if EXCLUDED_DIR_PARTS.intersection(path.relative_to(wiki_root).parts):
-                continue
-            pages.append((family, path))
+            if path.is_file() and wiki_lint.is_content_page(wiki_root, path, config):
+                pages.append((family, path))
     return pages
 
 
@@ -321,7 +317,7 @@ def build_index(wiki_root: Path, config: dict, as_of: date | None = None) -> Ind
     total_length = 0
 
     pages = []
-    for family, path in _iter_pages(wiki_root, page_families):
+    for family, path in _iter_pages(wiki_root, page_families, config):
         try:
             text = path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):

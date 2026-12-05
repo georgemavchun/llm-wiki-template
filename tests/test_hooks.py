@@ -396,6 +396,28 @@ class PreCommitTests(unittest.TestCase):
         result = self._git("commit", "-m", "add clean page")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_scan_reads_the_staged_version_not_the_working_tree(self):
+        token = "Bear" + "er " + "ZZtestFAKEtokenNOTreal0123456789"
+        page = self._write_page("wiki/entities/shared.md")
+        self._git("add", "wiki/entities/shared.md", check=True)
+        self._git("commit", "-q", "-m", "base", check=True)
+
+        # Another session's unstaged hunk holds a finding; my staged hunk is clean.
+        page.write_text(page.read_text(encoding="utf-8") + "\nMy line.\n", encoding="utf-8")
+        self._git("add", "wiki/entities/shared.md", check=True)
+        page.write_text(page.read_text(encoding="utf-8") + f"\nTheirs: {token}\n", encoding="utf-8")
+        result = self._git("commit", "-m", "mine only")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        # A staged finding blocks even after it is removed from the working tree.
+        page.write_text(page.read_text(encoding="utf-8"), encoding="utf-8")
+        self._git("add", "wiki/entities/shared.md", check=True)
+        self._write_page("wiki/entities/shared.md")
+        result = self._git("commit", "-m", "staged token")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("bearer-token", result.stdout + result.stderr)
+        self.assertNotIn("ZZtest", result.stdout + result.stderr)
+
     def test_committing_staging_area_fails(self):
         staging = self.repo / ".staging" / "draft.md"
         staging.parent.mkdir(parents=True, exist_ok=True)

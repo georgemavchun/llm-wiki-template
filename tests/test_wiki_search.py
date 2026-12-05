@@ -101,6 +101,13 @@ class WikiSearchIndexTests(unittest.TestCase):
         index = wiki_search.build_index(self.wiki_root, CONFIG)
         self.assertEqual(index.n_docs, 0)
 
+    def test_pages_named_like_index_or_log_are_searched(self):
+        for slug in ("index-funds", "logistics"):
+            _write(self.wiki_root / "concepts" / f"{slug}.md", _page(slug, "concept", [], [], "Karpathy wrote here."))
+        _write(self.wiki_root / "entities" / "INDEX-people.md", "index karpathy")
+        index = wiki_search.build_index(self.wiki_root, CONFIG)
+        self.assertEqual(sorted(hit["slug"] for hit in wiki_search.search(index, "karpathy")), ["index-funds", "logistics"])
+
     def test_cyrillic_query_matches_cyrillic_content(self):
         _write(
             self.wiki_root / "entities" / "orienteering.md",

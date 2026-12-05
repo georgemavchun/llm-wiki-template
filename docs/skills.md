@@ -112,7 +112,7 @@ Runs: `scripts/wiki_review.py queue` and `receipt`; `scripts/wiki_lint.py --brie
 > You: "work through the review queue"
 > Agent: shows the top five pages and why, checks the ones you pick against their sources, proposes any edits, then logs a receipt for each page that is right.
 
-A receipt binds the review to the page's exact bytes: it renews the cold-page timer for that version and acknowledges its change language. Any later edit changes the hash, so the next lint treats the page by its `updated` date again.
+A receipt binds the review to the page's exact bytes: it renews the cold-page timer for that version (and the low-reliability one, for a page reviewed with no second source found) and acknowledges its change language. Any later edit changes the hash, so the next lint treats the page by its `updated` date again.
 
 Full detail: [../.claude/skills/wiki-review/SKILL.md](../.claude/skills/wiki-review/SKILL.md).
 
