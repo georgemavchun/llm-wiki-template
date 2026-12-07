@@ -2,7 +2,7 @@
 
 Record every deliberate deviation from the upstream template here, one line each. When a new template version arrives, this file tells you (and the agent) what to re-apply and what to leave alone.
 
-Template version this copy started from: **0.2.3** (see `CHANGELOG.md`).
+Template version this copy started from: **0.2.4** (see `CHANGELOG.md`).
 
 | Date | Area | Change | Why |
 |---|---|---|---|

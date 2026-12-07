@@ -4,6 +4,10 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+## 0.2.4 — 2026-12-07
+
+Upgrading a copy from 0.2.3: copy `scripts/`, `tests/` and `docs/` over your own. No schema or page change.
+
 - A renamed wiki directory (`wiki_root` in `wiki.config.json`) now works end to end: lint and search strip that directory's name, not `wiki/`, from links and `raw/` references written from the repository root, and the session-start reminder names `<wiki_root>/CLAUDE.md`.
 
 ## 0.2.3 — 2026-12-05
