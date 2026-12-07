@@ -61,7 +61,7 @@ Offer to file a `synthesis/` page when the answer required combining several pag
 python3 scripts/new_page.py synthesis <slug> --title "<question>" --source sources/<a>.md --source entities/<b>.md
 ```
 
-Fill Question / Answer / Open questions / Pending Review. `reliability` is the weakest of the cited pages. Add to `INDEX.md`. Append `## [YYYY-MM-DD] synthesis | <topic>` with `Created: [[slug]] from [[a]], [[b]]` to `LOG.md`. Run `python3 scripts/wiki_lint.py --wiki-root wiki --brief`.
+Fill Question / Answer / Open questions / Pending Review. `reliability` is the weakest of the cited pages. Add to `INDEX.md`. Append `## [YYYY-MM-DD] synthesis | <topic>` with `Created: [[slug]] from [[a]], [[b]]` to `LOG.md`. The post-write hook then runs lint; fix any error it reports on the new page (`python3 scripts/wiki_lint.py` lists them), and run that command yourself if no report came.
 
 ### 6. If not filing
 

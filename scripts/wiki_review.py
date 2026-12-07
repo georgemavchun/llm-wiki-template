@@ -6,8 +6,7 @@ recorded as a receipt in a ``LOG.md`` entry::
 
     <!-- wiki-review YYYY-MM-DD <wiki-relative path> <sha256 of the page file> -->
 
-A receipt renews the cold-page timer for that exact version of the page and
-acknowledges any change language on it. Any edit to the page changes its
+A receipt renews the cold-page timer for that exact version of the page. Any edit to the page changes its
 SHA-256, so the receipt no longer applies to the edited version.
 
 Usage::
@@ -17,8 +16,7 @@ Usage::
 
 ``receipt`` prints the marker line for a page as it is now. ``queue`` ranks
 the pages lint says need a look: stale low-reliability pages, stale Pending
-Review sections, claims due for review, unstructured change language, cold
-pages and oversized pages. Exit ``0`` on success, ``1`` when the wiki, the page
+Review sections, claims due for review, cold pages and oversized pages. Exit ``0`` on success, ``1`` when the wiki, the page
 or the configuration cannot be read.
 
 Python 3.9+ standard library only.
@@ -38,22 +36,12 @@ MARKER_PREFIX = "<!-- wiki-review"
 RECEIPT = re.compile(r"<!-- wiki-review ([0-9]{4}-[0-9]{2}-[0-9]{2}) (\S+) ([0-9a-f]{64}) -->")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
-# Prose that describes a change of state. A match is a prompt to check whether
-# the change belongs in a dated claim (docs/claims.md); it proves nothing.
-# English, per the schema's language policy; extend it in a copy that writes
-# pages in another language and record that in CUSTOMIZATIONS.md.
-CHANGE_CUES = re.compile(
-    r"\b(?:supersedes|superseded|replaced by|replaced with|no longer|switched from|"
-    r"changed from|used to be|formerly)\b",
-    re.IGNORECASE,
-)
 
 # Lint warning keys that put a page in the review queue, in priority order.
 QUEUE_REASONS = (
     "stale_low_reliability",
     "stale_pending_review",
     "claims_need_review",
-    "possible_unstructured_change",
     "cold_pages",
     "soft_cap_exceeded",
 )
@@ -111,21 +99,6 @@ def read_receipts(log_text: str, today: date) -> tuple:
             key = (path, digest)
             receipts[key] = max(reviewed_on, receipts.get(key, reviewed_on))
     return receipts, errors
-
-
-def change_cue_line(text: str):
-    """Line number of the first change cue in the page body, or None."""
-    lines = list(_lines_outside_fences(text))
-    start = 0
-    if lines and lines[0] == (1, "---"):
-        for index, (_, line) in enumerate(lines[1:], 1):
-            if line.strip() == "---":
-                start = index + 1
-                break
-    for number, line in lines[start:]:
-        if CHANGE_CUES.search(line):
-            return number
-    return None
 
 
 def page_digest(path: Path) -> str:

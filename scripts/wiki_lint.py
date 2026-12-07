@@ -102,7 +102,6 @@ WARNING_KEYS = (
     "cold_pages",
     "template_placeholders",
     "claims_need_review",
-    "possible_unstructured_change",
 )
 
 
@@ -618,7 +617,6 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
     except (OSError, UnicodeError):
         log_text = ""
     receipts, errors["invalid_review_receipts"] = wiki_review.read_receipts(log_text, today)
-    reviewed_versions = set(receipts)
 
     texts = {}
     line_counts = {}
@@ -717,11 +715,6 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
             warnings["soft_cap_exceeded"].append(
                 {"path": relative, "lines": line_count, "cap": soft_lines}
             )
-
-        if page.page_type != "source" and "wiki-claims" not in text and version not in reviewed_versions:
-            cue_line = wiki_review.change_cue_line(text)
-            if cue_line is not None:
-                warnings["possible_unstructured_change"].append({"path": relative, "line": cue_line})
 
         placeholders = sorted(set(_find_placeholders(text)))
         if placeholders:

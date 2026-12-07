@@ -107,11 +107,13 @@ For each entity or concept the source touches:
 
 ### 8. Verify
 
+Writing the log entry runs lint through the post-write hook, which reports the error counts on the pages the entry names. None there → done. Otherwise list the findings, fix any error you introduced (broken link, missing index line, placeholder left in a page) and re-run until the count is zero:
+
 ```bash
-python3 scripts/wiki_lint.py --wiki-root wiki --brief
+python3 scripts/wiki_lint.py
 ```
 
-Fix any error you introduced (broken link, missing index line, placeholder left in a page) and re-run until the error count is zero. Warnings are reported, not fixed here.
+No hook report (an agent that does not run Claude Code hooks) → run it yourself. Warnings are reported, not fixed here.
 
 ### 9. Report
 

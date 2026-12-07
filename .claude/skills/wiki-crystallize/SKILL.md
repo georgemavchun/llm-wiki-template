@@ -55,7 +55,7 @@ Updated: [[existing-page]]
 Decisions filed: <count>
 ```
 
-Run `python3 scripts/wiki_lint.py --wiki-root wiki --brief` and fix any error you introduced.
+Writing the log entry runs lint through the post-write hook; fix any error it reports on this entry's pages (`python3 scripts/wiki_lint.py` lists them). No hook report → run that command yourself.
 
 ### 6. Report
 
