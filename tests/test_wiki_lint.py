@@ -686,19 +686,6 @@ class ReviewReceiptsTest(WikiLintTestCase):
         self.assertEqual([(e["path"], e["line"]) for e in report["errors"]["invalid_review_receipts"]], [("LOG.md", 4)])
         self.assertEqual(self.fixture.run_cli().returncode, 2)
 
-    def test_change_language_is_flagged_until_a_claim_or_a_receipt(self):
-        self._linked_pages(body_a="See [[b]].\n\nThe daily review was replaced by a weekly one.\n")
-        report = self.fixture.report(date(2026, 6, 30))
-        self.assertEqual(report["warnings"]["possible_unstructured_change"], [{"path": "concepts/a.md", "line": 15}])
-        self._receipt("concepts/a.md", "2026-06-30")
-        self.assertEqual(self.fixture.report(date(2026, 6, 30))["warnings"]["possible_unstructured_change"], [])
-
-    def test_change_language_on_source_pages_or_pages_with_claims_is_not_flagged(self):
-        self._linked_pages(body_a="See [[b]].\n\nThe plan was replaced by a new one.\n", page_type="source", folder="sources")
-        self.assertEqual(self.fixture.report()["warnings"]["possible_unstructured_change"], [])
-        page = self.fixture.wiki_root / "concepts/b.md"
-        page.write_text(page.read_text(encoding="utf-8") + "\nIt is no longer daily.\n\n```wiki-claims\n```\n", encoding="utf-8")
-        self.assertEqual(self.fixture.report()["warnings"]["possible_unstructured_change"], [])
 
 
 class NestedPagesTest(WikiLintTestCase):

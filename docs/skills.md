@@ -23,7 +23,7 @@ Say: "ingest this", "add this source", "process the inbox", "drain the inbox", "
 Inputs: a file already in `wiki/raw/inbox/`, a path, a URL, or pasted text.
 Writes: a page under `wiki/sources/`; surgical edits to entity and concept pages; `wiki/INDEX.md`; one `wiki/LOG.md` entry.
 Never: writes into `wiki/raw/` before the scanner clears the file; marks a page `reliability: high` from one source that is not primary and authoritative; rewrites an existing page instead of editing it surgically.
-Runs: `scripts/privacy_preflight.py`; for transcripts, `scripts/validate_privacy_ledger.py`; `scripts/new_page.py`; `scripts/wiki_lint.py --brief` to verify.
+Runs: `scripts/privacy_preflight.py`; for transcripts, `scripts/validate_privacy_ledger.py`; `scripts/new_page.py`; `scripts/wiki_lint.py` for the findings when the post-write hook reports errors on the entry's pages.
 
 > You: "ingest the inbox"
 > Agent: scans the file, moves it into `wiki/raw/`, reads it, writes the source page and touches two concept pages, updates the index and log, reports zero lint errors.
@@ -65,7 +65,7 @@ Say: "crystallize this", "file what we figured out", "save this to the wiki", "w
 Inputs: the conversation so far.
 Writes: a surgical edit to an existing concept or entity page (the default), or a new `wiki/concepts/` or `wiki/synthesis/` page; one `wiki/LOG.md` entry.
 Never: paraphrases an opinion as a fact; files a draft decision as decided; rewrites an existing page instead of adding to it.
-Runs: `scripts/new_page.py` for a new page; `scripts/wiki_lint.py --brief` to verify.
+Runs: `scripts/new_page.py` for a new page; `scripts/wiki_lint.py` when the post-write hook reports errors.
 
 > You: "crystallize this, we decided to keep the staging directory outside git entirely"
 > Agent: lists the one decision found, confirms placement, edits the relevant page, logs it.
@@ -79,7 +79,7 @@ Say: "what do we know about X", "what does the wiki say about Y", "according to 
 Inputs: your question.
 Writes: nothing, unless you agree to file the synthesis as a page.
 Never: synthesizes from raw sources when wiki pages already exist; hides a contradiction between two pages; auto-files an answer.
-Runs: `scripts/wiki_search.py` once the index is large, or the `wiki-scout` subagent; `scripts/wiki_claims.py` for a question about a past date or a fact that changes; `scripts/new_page.py` and `scripts/wiki_lint.py --brief` only if you choose to file.
+Runs: `scripts/wiki_search.py` once the index is large, or the `wiki-scout` subagent; `scripts/wiki_claims.py` for a question about a past date or a fact that changes; `scripts/new_page.py`, and `scripts/wiki_lint.py` when the post-write hook reports errors, only if you choose to file.
 
 > You: "what does the wiki say about the LLM wiki pattern"
 > Agent: reads the index, opens the relevant pages, answers with `[[slug]]` citations, offers to file the synthesis.
@@ -112,7 +112,7 @@ Runs: `scripts/wiki_review.py queue` and `receipt`; `scripts/wiki_lint.py --brie
 > You: "work through the review queue"
 > Agent: shows the top five pages and why, checks the ones you pick against their sources, proposes any edits, then logs a receipt for each page that is right.
 
-A receipt binds the review to the page's exact bytes: it renews the cold-page timer for that version (and the low-reliability one, for a page reviewed with no second source found) and acknowledges its change language. Any later edit changes the hash, so the next lint treats the page by its `updated` date again.
+A receipt binds the review to the page's exact bytes: it renews the cold-page timer for that version (and the low-reliability one, for a page reviewed with no second source found). Any later edit changes the hash, so the next lint treats the page by its `updated` date again.
 
 Full detail: [../.claude/skills/wiki-review/SKILL.md](../.claude/skills/wiki-review/SKILL.md).
 
@@ -152,7 +152,7 @@ Full detail: [../.claude/skills/wiki-share/SKILL.md](../.claude/skills/wiki-shar
 
 | Script | Purpose | Exit codes |
 |---|---|---|
-| `scripts/wiki_lint.py` | Deterministic health check: frontmatter, enums, caps, broken links, index membership, staleness (renewed by review receipts), placeholders, dated claims, change language without claims | `0` clean, `2` errors, `1` could not run |
+| `scripts/wiki_lint.py` | Deterministic health check: frontmatter, enums, caps, broken links, index membership, staleness (renewed by review receipts), placeholders, dated claims | `0` clean, `2` errors, `1` could not run |
 | `scripts/wiki_search.py` | Search over wiki content pages: BM25 keywords, exact title or slug, one-hop links; `--variant` adds wordings such as translations, `term*` matches prefixes; `--as-of` reads dated claims on a date; `--related-to` lists typed links | `0` success, `1` unknown `--related-to` target or invalid claims, `2` invalid arguments |
 | `scripts/search_eval.py` | Recall@k of search on an evaluation set of questions with their expected pages, with and without variants, misses classified as gap, vocabulary or ranking | `0` report, `1` could not run |
 | `scripts/git_stage_hunks.py` | Stage only your own hunks of a file other sessions also changed, such as `wiki/LOG.md`; dry run by default | `0` selected (staged with `--apply`), `1` nothing matched, `2` refused or error |

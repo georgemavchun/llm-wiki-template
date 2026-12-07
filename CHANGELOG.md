@@ -4,6 +4,9 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+- Removed the `possible_unstructured_change` lint warning and its English cue list (`CHANGE_CUES` in `wiki_review.py`): it matched words, not changes of state, and dated claims already carry the history. The review queue no longer lists it.
+- `wiki-ingest`, `wiki-crystallize` and `wiki-query` no longer run lint a second time after the log write: they act on the post-write hook's report and run `wiki_lint.py` themselves only for the findings, or when no hook report came. `wiki-review` keeps its check, which reads warnings the hook does not report.
+
 ## 0.2.4 — 2026-12-07
 
 Upgrading a copy from 0.2.3: copy `scripts/`, `tests/` and `docs/` over your own. No schema or page change.

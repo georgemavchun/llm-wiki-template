@@ -24,8 +24,6 @@ The shipped families are `sources`, `entities`, `concepts`, `synthesis`. To add 
 
 `wiki.config.json → caps.soft_lines` and `caps.hard_lines` set the page-size thresholds lint watches. `staleness_days` sets how old a `reliability: low` page, a `## Pending Review` section, or an untouched page (`cold_page`) has to be before lint warns about it. Lower `hard_lines` if you want pages split earlier; raise `staleness_days.cold_page` if your wiki is used in bursts rather than continuously. A review receipt in `LOG.md` (see the `wiki-review` skill) also renews a page's cold-page and low-reliability timers, for that exact version of the page.
 
-Lint flags prose that describes a change of state ("replaced by", "no longer", …) on pages without dated claims. The cue words are English, in `CHANGE_CUES` in `scripts/wiki_review.py`; if your pages are in another language, extend that pattern and record it in `CUSTOMIZATIONS.md`.
-
 `wiki.config.json → wiki_root` names the wiki directory. The scripts, the hooks and CI read it when `--wiki-root` is not given, and lint and search accept links and `sources:` entries written from the repository root with that directory's name (`[[kb/concepts/x]]`, `kb/raw/talk.md`); the skills and docs still write `wiki/` in their paths, so a copy that renames the directory records that in `CUSTOMIZATIONS.md`.
 
 ## Measuring search

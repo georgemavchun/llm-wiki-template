@@ -60,23 +60,6 @@ class ReceiptParsingTest(unittest.TestCase):
         self.assertEqual(wiki_review.read_receipts(log, TODAY), ({}, []))
 
 
-class ChangeCueTest(unittest.TestCase):
-    def test_finds_first_cue_outside_frontmatter_and_fences(self):
-        text = "\n".join([
-            "---", 'title: "Superseded plan"', "---", "", "# Plan", "",
-            "```text", "This was replaced by a newer plan.", "```", "",
-            "The daily review was replaced by a weekly one in November.",
-            "It is no longer daily.",
-        ])
-        self.assertEqual(wiki_review.change_cue_line(text), 11)
-
-    def test_no_cue(self):
-        self.assertIsNone(wiki_review.change_cue_line("---\ntitle: x\n---\n\nThe team reviews weekly.\n"))
-
-    def test_cues_are_whole_words(self):
-        self.assertIsNone(wiki_review.change_cue_line("A replacement part, not replaced-byproduct.\n"))
-        self.assertEqual(wiki_review.change_cue_line("Old rule.\nThis supersedes the old rule.\n"), 2)
-
 
 class WikiReviewCliTest(unittest.TestCase):
     def setUp(self):
