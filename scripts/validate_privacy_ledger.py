@@ -480,7 +480,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        source_text = Path(args.source).read_text(encoding="utf-8")
+        # The exact bytes, as privacy_preflight hashes them: read_text() would turn
+        # CRLF into LF, and a CRLF transcript's ledger could then never match.
+        source_text = Path(args.source).read_bytes().decode("utf-8")
     except (OSError, UnicodeError):
         if args.format == "json":
             print(json.dumps({"error": "source-unreadable", "status": "error"}, sort_keys=True))
