@@ -90,6 +90,7 @@ class RawMoveTests(unittest.TestCase):
             ("admit", "wiki/raw/inbox/a.md", "taken.md"),
             ("admit", "wiki/raw/inbox/a.md", "../a.md"),
             ("admit", "wiki/raw/inbox/a.md", "inbox/a.md"),
+            ("admit", "wiki/raw/inbox/a.md", "."),
             ("admit", "wiki/raw/inbox/a.md", "/tmp/a.md"),
             ("admit", "elsewhere.md"),
             ("admit", "wiki/raw/taken.md", "copy.md"),
@@ -114,11 +115,50 @@ class RawMoveTests(unittest.TestCase):
         self.write(self.inbox / "leak.md", "again\n")
         self.assertEqual(self.run_move("block", "wiki/raw/inbox/leak.md").returncode, 1)
 
-    def test_binary_sources_are_moved_without_a_text_scan(self):
-        (self.inbox / "scan.pdf").write_bytes(b"%PDF-1.7\x00binary")
-        result = self.run_move("--format", "json", "admit", "wiki/raw/inbox/scan.pdf")
+    def test_a_binary_source_needs_its_extracted_text_and_moves_only_when_it_is_clear(self):
+        pdf = self.inbox / "scan.pdf"
+        pdf.write_bytes(b"%PDF-1.7\x00binary")
+        refused = self.run_move("admit", "wiki/raw/inbox/scan.pdf")
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertIn("--extracted-text", refused.stderr)
+        self.assertTrue(pdf.exists())
+
+        self.write(self.root / ".staging" / "scan.txt", f"Header: {FAKE_TOKEN}\n")
+        blocked = self.run_move("admit", "wiki/raw/inbox/scan.pdf", "--extracted-text", ".staging/scan.txt")
+        self.assertEqual(blocked.returncode, 2, blocked.stdout + blocked.stderr)
+        self.assertNotIn("ZZtest", blocked.stdout + blocked.stderr)
+        self.assertTrue(pdf.exists())
+
+        text = "We trued six wheels.\n"
+        self.write(self.root / ".staging" / "scan.txt", text)
+        result = self.run_move(
+            "--format", "json", "admit", "wiki/raw/inbox/scan.pdf", "2026-12-04-scan.pdf",
+            "--extracted-text", ".staging/scan.txt",
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["status"], "moved")
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "moved")
+        self.assertEqual(payload["extracted_text"], ".staging/scan.txt")
+        self.assertEqual(payload["text_sha256"], hashlib.sha256(text.encode("utf-8")).hexdigest())
+        self.assertEqual(payload["sha256"], hashlib.sha256(b"%PDF-1.7\x00binary").hexdigest())
+        self.assertEqual((self.root / "wiki/raw/2026-12-04-scan.pdf").read_bytes(), b"%PDF-1.7\x00binary")
+
+    def test_extracted_text_is_refused_for_a_text_source_or_from_outside_staging(self):
+        self.write(self.inbox / "notes.md", "Plain.\n")
+        self.write(self.root / ".staging" / "notes.txt", "Plain.\n")
+        (self.inbox / "scan.pdf").write_bytes(b"%PDF-1.7\x00binary")
+        self.write(self.root / "elsewhere.txt", "Plain.\n")
+        for args in (
+            ("admit", "wiki/raw/inbox/notes.md", "--extracted-text", ".staging/notes.txt"),
+            ("admit", "wiki/raw/inbox/scan.pdf", "--extracted-text", "elsewhere.txt"),
+            ("admit", "wiki/raw/inbox/scan.pdf", "--extracted-text", "wiki/raw/inbox/notes.md"),
+        ):
+            with self.subTest(args=args):
+                result = self.run_move(*args)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("raw move: refused", result.stderr)
+        self.assertTrue((self.inbox / "notes.md").exists())
+        self.assertTrue((self.inbox / "scan.pdf").exists())
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ python3 scripts/privacy_preflight.py <file> --format json
 
 - Exit `0`: clear. Keep `files[0].source.sha256` and `line_count`; a transcript ledger must bind to them.
 - Exit `2`: **blocked.** Write nothing into `wiki/`. Report only category, reason code and line number, never the value. Ask the owner to choose one of: **retain as-is** (a false positive, recorded in the allowlist), **retain with redaction**, **sanitized extract**, or **pointer stub**. The last three are described in [references/transcript-ledger.md](references/transcript-ledger.md). For retain-as-is, add an entry to `wiki/privacy-allowlist.json` (format in that reference) bound to the file's exact `sha256` and reason code, then re-run the scan; it must now exit `0`. The scanner is conservative; a false positive still needs the owner's decision — never edit the source to make the scan pass, and never write an allowlist entry without the owner's explicit yes.
+- Exit `3`: **unscanned.** A binary file (PDF, office document, image) whose text the scanner cannot read; it is not clear. Write its text to `.staging/<slug>.txt` (`pdftotext`, or read the file and write out the text it holds; for an image, its visible text and a one-line description), scan that file and act on its exit code as above. If the write guard refuses the extraction, that is a block. In step 2 the text goes with the binary.
 - Exit `1`: the scan could not run. Fix the cause; write nothing until it passes.
 
 For a transcript, build the classification ledger now and validate it (`validate_privacy_ledger.py`, exit `0` required; exit `3` is a block, exit `2` is a correction loop, not a question for the user).
@@ -40,9 +41,10 @@ Choose the slug: kebab-case ASCII, descriptive, stable (`2026-09-10-vendor-secur
 
 ```bash
 python3 scripts/raw_move.py admit wiki/raw/inbox/<file> <slug>.<ext>   # or: admit .staging/<slug>.<ext>
+python3 scripts/raw_move.py admit wiki/raw/inbox/<file>.pdf <slug>.pdf --extracted-text .staging/<slug>.txt   # a binary source
 ```
 
-The script scans the exact bytes again (honouring the allowlist for the destination) and moves the file only when they are clear: exit `0` moved, `2` blocked (handle as in step 1), `1` refused, for example because the destination already exists. Never use a file tool or a shell `mv` to write into `wiki/raw/`; Claude Code's permission rules and a hook refuse both. Only cleared files move there.
+The script scans the exact bytes again (for a binary source, its extracted text; it refuses a binary without one), honouring the allowlist for the destination, and moves the file only when they are clear: exit `0` moved, `2` blocked (handle as in step 1), `1` refused, for example because the destination already exists. Never use a file tool or a shell `mv` to write into `wiki/raw/`; Claude Code's permission rules and a hook refuse both. Only cleared files move there.
 
 ### 3. Read the source in full
 

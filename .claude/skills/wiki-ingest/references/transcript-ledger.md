@@ -81,7 +81,7 @@ When the owner decides **retain as-is**, record the decision in `wiki/privacy-al
 }
 ```
 
-`path` is the file's final location relative to the repository root, so add the entry after deciding the slug and before the move; `raw_move.py admit` applies it for the destination path when it re-scans the file. To check first, run the scanner on the staged file with `--stdin --path-hint <final path>`. The entry suppresses only the listed reason codes for that exact file content; any other finding, or any change to the file, blocks again. The git hook and CI honour the same file; CI can audit with `--no-allowlist`. Record the decision in `LOG.md` as part of the ingest entry (`Allowlisted: <reason code>, approved by <owner>`).
+`path` is the file's final location relative to the repository root, so add the entry after deciding the slug and before the move; `raw_move.py admit` applies it for the destination path when it re-scans the file. To check first, run the scanner on the staged file with `--stdin --path-hint <final path>`. For a binary source, `sha256` is that of its extracted text in `.staging/`, which `raw_move.py admit --extracted-text` scans in the binary's place. The entry suppresses only the listed reason codes for that exact file content; any other finding, or any change to the file, blocks again. The git hook and CI honour the same file; CI can audit with `--no-allowlist`. Record the decision in `LOG.md` as part of the ingest entry (`Allowlisted: <reason code>, approved by <owner>`).
 
 ## Producing a sanitized extract
 

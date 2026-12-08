@@ -8,8 +8,8 @@
 #   1. Refuse to commit anything staged under .staging/.
 #   2. Refuse a modify/delete/rename/copy of an existing file under
 #      <wiki_root>/raw/ unless WIKI_ALLOW_RAW_CHANGE=1 is set.
-#   3. Run scripts/privacy_preflight.py --quiet --staged over every added/modified
-#      staged file under <wiki_root>/.
+#   3. Run scripts/privacy_preflight.py --quiet --staged over every added, modified,
+#      renamed or copied staged file under <wiki_root>/.
 #   4. Run gitleaks over the staged diff if it is on PATH.
 #
 # Bypass with `git commit --no-verify` only when you are sure.
@@ -99,7 +99,9 @@ if ! command -v python3 >/dev/null 2>&1; then
     block "python3 not found; cannot run the privacy scanner over staged wiki files (bypass: git commit --no-verify)"
 fi
 
-git diff --cached --name-only --diff-filter=AM -z -- "$wiki_root" > "$tmp_dir/wiki_files.z" 2>/dev/null
+# R and C too: a renamed or copied file can carry edits, and --name-only lists
+# its new path.
+git diff --cached --name-only --diff-filter=ACMR -z -- "$wiki_root" > "$tmp_dir/wiki_files.z" 2>/dev/null
 tr '\0' '\n' < "$tmp_dir/wiki_files.z" > "$tmp_dir/wiki_files"
 
 # Support files hold policy text (the schema legitimately names the kinds of
@@ -115,7 +117,9 @@ while IFS= read -r wf; do
 done < "$tmp_dir/wiki_files"
 
 if [ "$#" -gt 0 ]; then
-    scan_output=$(python3 scripts/privacy_preflight.py --quiet --staged "$@" 2>&1)
+    # A binary file cannot be scanned here; the ingest step scans its extracted
+    # text before raw_move.py admits it.
+    scan_output=$(python3 scripts/privacy_preflight.py --quiet --staged --allow-unscanned "$@" 2>&1)
     scan_status=$?
     if [ "$scan_status" -eq 2 ]; then
         printf '%s\n' "$scan_output" >&2

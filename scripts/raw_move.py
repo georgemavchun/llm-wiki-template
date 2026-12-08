@@ -14,6 +14,12 @@ need, and this script makes them deterministic:
     ``raw/`` uncleared even if the file changed after an earlier scan. An
     existing destination is never overwritten: raw files are add-only.
 
+    A binary source (a PDF, an office document, an image) cannot be scanned as
+    text, so it is refused unless ``--extracted-text PATH`` names a UTF-8 text
+    extraction of it under ``.staging/``. That text is scanned in its place,
+    with the allowlist matched against the destination path and the text's
+    sha256, and the binary moves only when the text is clear.
+
 ``block SOURCE``
     Move a blocked ``SOURCE`` from ``<wiki_root>/raw/inbox/`` to
     ``.staging/blocked/``, out of git's reach, until the owner decides.
@@ -24,10 +30,12 @@ Usage::
 
     python3 scripts/raw_move.py admit wiki/raw/inbox/notes.md 2026-09-10-notes.md
     python3 scripts/raw_move.py admit .staging/2026-12-04-call.md
+    python3 scripts/raw_move.py admit wiki/raw/inbox/scan.pdf 2026-12-04-scan.pdf \
+        --extracted-text .staging/2026-12-04-scan.txt
     python3 scripts/raw_move.py block wiki/raw/inbox/notes.md
 
 Exit ``0`` moved, ``2`` blocked by the scan (nothing moved), ``1`` refused or
-error (nothing moved).
+error (nothing moved), including a binary source given without its extracted text.
 
 Python 3.9+ standard library only.
 """
@@ -35,6 +43,7 @@ Python 3.9+ standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -77,23 +86,22 @@ def _source(argument: str, allowed: dict) -> Path:
     return source
 
 
-def _scan(source: Path, destination: Path, repo_root: Path) -> dict:
-    """Scan the bytes as they will sit at ``destination``."""
-    if privacy_preflight.is_binary_path(source):
-        return {"status": "skipped", "findings": []}
-    raw = source.read_bytes()
-    if privacy_preflight.is_binary_bytes(raw):
-        return {"status": "skipped", "findings": []}
+def _is_binary(path: Path) -> bool:
+    return privacy_preflight.is_binary_path(path) or privacy_preflight.is_binary_bytes(path.read_bytes())
+
+
+def _scan(source: Path, destination: Path, repo_root: Path, what: str = "the source") -> dict:
+    """Scan the text in ``source`` as though it sat at ``destination``."""
     try:
-        text = raw.decode("utf-8")
+        text = source.read_bytes().decode("utf-8")
     except UnicodeError:
-        raise MoveError("the source is not valid UTF-8; convert it in .staging/ first") from None
+        raise MoveError(f"{what} is not valid UTF-8; convert it in .staging/ first") from None
     if not text.strip():
-        raise MoveError("the source is empty")
+        raise MoveError(f"{what} is empty")
     return privacy_preflight.scan_text_for_path(text, str(destination), repo_root)
 
 
-def admit(argument: str, name, repo_root: Path) -> dict:
+def admit(argument: str, name, repo_root: Path, extracted_text=None) -> dict:
     root = wiki_root(repo_root)
     raw_dir = root / "raw"
     source = _source(argument, {
@@ -103,12 +111,32 @@ def admit(argument: str, name, repo_root: Path) -> dict:
     if _inside(source, repo_root / ".staging" / "blocked"):
         raise MoveError("files in .staging/blocked/ wait for the owner's decision")
     relative = PurePosixPath(name or source.name)
-    if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts) or relative.parts[0] == "inbox":
+    if (
+        not relative.parts
+        or relative.is_absolute()
+        or any(part in ("", ".", "..") for part in relative.parts)
+        or relative.parts[0] == "inbox"
+    ):
         raise MoveError(f"invalid destination name {relative}: a path relative to {root.name}/raw/, not in inbox/")
     destination = raw_dir.joinpath(*relative.parts)
     if destination.exists():
         raise MoveError(f"{root.name}/raw/{relative} already exists; raw files are add-only, choose another name")
-    record = _scan(source, destination, repo_root)
+    binary = _is_binary(source)
+    if binary:
+        if extracted_text is None:
+            raise MoveError(
+                "a binary source cannot be scanned; extract its text to .staging/ and pass --extracted-text"
+            )
+        text_source = _source(extracted_text, {".staging/": repo_root / ".staging"})
+        if _inside(text_source, repo_root / ".staging" / "blocked"):
+            raise MoveError("files in .staging/blocked/ wait for the owner's decision")
+        if _is_binary(text_source):
+            raise MoveError("the extracted text is itself binary")
+        record = _scan(text_source, destination, repo_root, "the extracted text")
+    elif extracted_text is not None:
+        raise MoveError("--extracted-text is only for a binary source; this one is scanned directly")
+    else:
+        record = _scan(source, destination, repo_root)
     result = {
         "command": "admit",
         "source": source.relative_to(repo_root).as_posix(),
@@ -118,7 +146,11 @@ def admit(argument: str, name, repo_root: Path) -> dict:
             {key: item[key] for key in ("category", "reason_code", "line")} for item in record["findings"]
         ],
     }
-    if record.get("source"):
+    if binary:
+        result["extracted_text"] = text_source.relative_to(repo_root).as_posix()
+        result["text_sha256"] = record["source"]["sha256"]
+        result["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+    else:
         result["sha256"] = record["source"]["sha256"]
         result["line_count"] = record["source"]["line_count"]
     if record["status"] == "blocked":
@@ -150,7 +182,12 @@ def render(result: dict) -> str:
         lines = [f"raw move: blocked, {result['source']} not moved"]
         lines += [f"  - line {f['line']}: {f['category']}/{f['reason_code']}" for f in result["findings"]]
         return "\n".join(lines)
-    extra = f" (sha256 {result['sha256']}, {result['line_count']} lines)" if "sha256" in result else ""
+    if "extracted_text" in result:
+        extra = f" (sha256 {result['sha256']}; text scanned from {result['extracted_text']})"
+    elif "sha256" in result:
+        extra = f" (sha256 {result['sha256']}, {result['line_count']} lines)"
+    else:
+        extra = ""
     return f"raw move: {result['source']} -> {result['destination']}{extra}"
 
 
@@ -161,12 +198,16 @@ def main(argv=None) -> int:
     admit_parser = commands.add_parser("admit", help="scan and move a cleared source into wiki/raw/")
     admit_parser.add_argument("source")
     admit_parser.add_argument("name", nargs="?", default=None, help="destination path relative to wiki/raw/")
+    admit_parser.add_argument(
+        "--extracted-text", metavar="PATH", default=None,
+        help="for a binary source: a UTF-8 text extraction of it under .staging/, scanned in its place",
+    )
     block_parser = commands.add_parser("block", help="move a blocked inbox file to .staging/blocked/")
     block_parser.add_argument("source")
     args = parser.parse_args(argv)
     try:
         if args.command == "admit":
-            result = admit(args.source, args.name, REPO_ROOT)
+            result = admit(args.source, args.name, REPO_ROOT, args.extracted_text)
         else:
             result = block(args.source, REPO_ROOT)
     except (MoveError, OSError, privacy_preflight.AllowlistError) as error:
