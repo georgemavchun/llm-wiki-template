@@ -72,19 +72,21 @@ class PrivacyPreflightUnitTest(unittest.TestCase):
         self.assertEqual(record["status"], "skipped")
         self.assertNotIn("source", record)
 
-    def test_scan_file_skipped_by_extension(self):
+    def test_scan_file_binary_by_extension_is_unscanned(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "photo.png"
             path.write_bytes(b"Password: correcthorsebattery\n")
             record = privacy_preflight.scan_file(str(path))
-        self.assertEqual(record, {"path": str(path), "status": "skipped", "findings": []})
+        self.assertEqual(
+            record, {"path": str(path), "status": "unscanned", "reason": "binary", "findings": []}
+        )
 
-    def test_scan_file_skipped_by_nul_byte(self):
+    def test_scan_file_binary_by_nul_byte_is_unscanned(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "binary.md"
             path.write_bytes(b"Ada\x00Ben")
             record = privacy_preflight.scan_file(str(path))
-        self.assertEqual(record["status"], "skipped")
+        self.assertEqual(record["status"], "unscanned")
 
 
 class PrivacyPreflightCliTest(unittest.TestCase):
@@ -325,6 +327,31 @@ class PrivacyPreflightCliTest(unittest.TestCase):
         self.assertEqual(payload["status"], "pass")
         self.assertEqual(payload["files"][0]["status"], "skipped")
 
+    def test_a_binary_file_is_unscanned_not_a_pass(self):
+        # A PDF holding a secret must not read as clear: its text was never scanned.
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            pdf = Path(tmp_dir) / "scan.pdf"
+            pdf.write_bytes(b"%PDF-1.7\nPassword: correcthorsebattery\n")
+            clean = self.write_file(tmp_dir, "clean.md", "Ada and Ben reviewed the plan.\n")
+            result = self.run_cli(str(pdf), str(clean), "--format", "json")
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["status"], "unscanned")
+            self.assertEqual(payload["files"][0]["status"], "unscanned")
+
+            quiet = self.run_cli(str(pdf), str(clean), "--quiet")
+            self.assertEqual(quiet.returncode, 3)
+            self.assertIn("scan.pdf: unscanned", quiet.stdout)
+
+            # The git hook and CI cannot extract text; they let binaries through explicitly.
+            allowed = self.run_cli(str(pdf), str(clean), "--quiet", "--allow-unscanned")
+            self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+            self.assertEqual(allowed.stdout, "")
+
+            blocked = self.write_file(tmp_dir, "blocked.md", "This is off the record.\n")
+            result = self.run_cli(str(pdf), str(blocked), "--allow-unscanned")
+            self.assertEqual(result.returncode, 2)
+
     def test_multi_file_mixed_pass_blocked_skipped(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             clean = self.write_file(tmp_dir, "clean.md", "Ada and Ben reviewed the plan.\n")
@@ -338,7 +365,7 @@ class PrivacyPreflightCliTest(unittest.TestCase):
         statuses = {record["path"]: record["status"] for record in payload["files"]}
         self.assertEqual(statuses[str(clean)], "pass")
         self.assertEqual(statuses[str(blocked)], "blocked")
-        self.assertEqual(statuses[str(binary)], "skipped")
+        self.assertEqual(statuses[str(binary)], "unscanned")
 
     def test_stdin_is_scanned_as_pseudo_file(self):
         result = self.run_cli("--format", "json", "--stdin", input_text="This is off the record.\n")

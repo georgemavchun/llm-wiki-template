@@ -263,6 +263,29 @@ class BrokenWikilinksTest(WikiLintTestCase):
 
         self.assertEqual(errors["broken_wikilinks"], [])
 
+    def test_a_bare_slug_resolves_only_to_a_content_page(self):
+        # Ingest names a raw file and its source page alike; when the page is gone,
+        # the raw twin (or a template of that name) must not keep the link valid.
+        (self.fixture.wiki_root / "raw" / "2026-01-01-call.md").write_text("x\n", encoding="utf-8")
+        (self.fixture.wiki_root / "raw" / "2026-01-02-scan.pdf").write_bytes(b"%PDF")
+        (self.fixture.wiki_root / "_templates" / "entity.md").write_text("x\n", encoding="utf-8")
+        self.fixture.add_page(
+            "concepts/idea.md",
+            page_type="concept",
+            body=(
+                "\n# Idea\n\nFrom [[2026-01-01-call]] and [[entity]]; the files are "
+                "[[raw/2026-01-01-call]], [[raw/2026-01-02-scan.pdf]] and [[2026-01-02-scan.pdf]].\n"
+            ),
+        )
+        self.fixture.append_index_bullet("idea")
+
+        errors = self.fixture.report()["errors"]
+
+        self.assertEqual(
+            sorted(finding["target"] for finding in errors["broken_wikilinks"]),
+            ["2026-01-01-call", "entity"],
+        )
+
 
 class DuplicateSlugsTest(WikiLintTestCase):
     def test_same_stem_in_different_families_is_reported(self):

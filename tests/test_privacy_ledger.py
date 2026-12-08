@@ -133,7 +133,7 @@ class PrivacyLedgerCliTest(unittest.TestCase):
             ledger = Path(tmp_dir) / "ledger.json"
             source = Path(tmp_dir) / "transcript.txt"
             ledger.write_text(json.dumps(payload), encoding="utf-8")
-            source.write_text(source_text, encoding="utf-8")
+            source.write_bytes(source_text.encode("utf-8"))
             if config is not None:
                 (Path(tmp_dir) / "wiki.config.json").write_text(
                     json.dumps(config), encoding="utf-8"
@@ -288,6 +288,21 @@ class PrivacyLedgerCliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         rules = {error["rule"] for error in json.loads(result.stdout)["errors"]}
         self.assertIn("source-sha256", rules)
+
+    def test_crlf_source_binds_to_the_preflight_hash(self):
+        # privacy_preflight hashes the file's exact bytes; the ledger must bind to them.
+        source_text = "00:01 Ada: We reviewed the onboarding workflow.\r\n00:02 Ben: Agreed.\r\n"
+        payload = valid_payload(entries=[valid_entry(source_locator="L1-L2")], source_text=source_text)
+        result = self.run_ledger(payload, source_text=source_text)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"status": "valid"})
+
+        normalized = valid_payload(
+            entries=[valid_entry(source_locator="L1-L2")], source_text=source_text.replace("\r\n", "\n")
+        )
+        result = self.run_ledger(normalized, source_text=source_text)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("source-sha256", {error["rule"] for error in json.loads(result.stdout)["errors"]})
 
     def test_source_line_count_must_match(self):
         payload = valid_payload()
@@ -445,7 +460,7 @@ class PrivacyLedgerCliTest(unittest.TestCase):
             ledger = Path(tmp_dir) / "ledger.json"
             source = Path(tmp_dir) / "transcript.txt"
             ledger.write_text(json.dumps(valid_payload()), encoding="utf-8")
-            source.write_text(SOURCE_TEXT, encoding="utf-8")
+            source.write_bytes(SOURCE_TEXT.encode("utf-8"))
             other_dir = Path(tmp_dir) / "elsewhere"
             other_dir.mkdir()
             config_path = other_dir / "custom.config.json"
@@ -474,7 +489,7 @@ class PrivacyLedgerCliTest(unittest.TestCase):
             ledger = Path(tmp_dir) / "ledger.json"
             source = Path(tmp_dir) / "transcript.txt"
             ledger.write_text(json.dumps(valid_payload()), encoding="utf-8")
-            source.write_text(SOURCE_TEXT, encoding="utf-8")
+            source.write_bytes(SOURCE_TEXT.encode("utf-8"))
             result = subprocess.run(
                 [
                     sys.executable,

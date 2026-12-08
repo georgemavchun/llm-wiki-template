@@ -5,7 +5,8 @@ name: checks
 #   2. deterministic wiki lint (errors fail the job)
 #   3. raw sources are add-only (a modified or deleted wiki/raw/ file fails
 #      unless a commit in the range is a `redaction:` commit)
-#   4. privacy preflight over wiki files added or modified in the range
+#   4. privacy preflight over wiki files added, modified, renamed or copied
+#      in the range
 # No third-party actions beyond checkout and setup-python; no network calls
 # from the scripts; nothing here sends wiki content anywhere.
 
@@ -75,9 +76,10 @@ jobs:
         run: |
           root="$(python3 -c 'import json; print(json.load(open("wiki.config.json"))["wiki_root"])')"
           # Schema, readme and page scaffolds hold policy text, not sources; skip them.
-          git diff --name-only --diff-filter=AM -z "${{ steps.base.outputs.sha }}" HEAD -- "$root/" \
+          # Binary files cannot be scanned here: ingest scans their extracted text.
+          git diff --name-only --diff-filter=ACMR -z "${{ steps.base.outputs.sha }}" HEAD -- "$root/" \
             | grep -zvE "^$root/(CLAUDE|README|AGENTS)\.md$|^$root/_templates/" \
-            | xargs -0 -r python3 scripts/privacy_preflight.py --quiet
+            | xargs -0 -r python3 scripts/privacy_preflight.py --quiet --allow-unscanned
 
   # Many owners keep their wiki on Windows. Run the tooling tests and lint
   # there too, with Git for Windows' default core.autocrlf=true checkout.

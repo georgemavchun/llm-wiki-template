@@ -569,6 +569,31 @@ class PreCommitTests(unittest.TestCase):
         self.assertNotEqual(renamed.returncode, 0)
         self.assertIn("add-only", renamed.stdout + renamed.stderr)
 
+    def test_a_binary_file_is_committed_without_a_text_scan(self):
+        # The hook cannot extract text; ingest scanned it before raw_move.py admitted it.
+        pdf = self.repo / "wiki" / "raw" / "inbox" / "scan.pdf"
+        pdf.parent.mkdir(parents=True, exist_ok=True)
+        pdf.write_bytes(b"%PDF-1.7\x00binary")
+        self._git("add", "wiki/raw/inbox/scan.pdf", check=True)
+        result = self._git("commit", "-m", "drop a scan into the inbox")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_renamed_page_with_new_content_is_scanned(self):
+        page = self._write_page("wiki/entities/before.md", extra_body="\n".join(f"Line {n}." for n in range(30)))
+        self._git("add", "wiki/entities/before.md", check=True)
+        self._git("commit", "-q", "-m", "base", check=True)
+
+        secret = "AKIA" + "ABCDEFGH12345678"
+        renamed = page.with_name("after.md")
+        self._git("mv", "wiki/entities/before.md", "wiki/entities/after.md", check=True)
+        renamed.write_text(renamed.read_text(encoding="utf-8") + f"aws_key: {secret}\n", encoding="utf-8")
+        self._git("add", "wiki/entities/after.md", check=True)
+        self.assertTrue(self._git("diff", "--cached", "--name-status").stdout.startswith("R"))
+        result = self._git("commit", "-m", "rename and edit")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("wiki/entities/after.md", result.stdout + result.stderr)
+        self.assertNotIn(secret, result.stdout + result.stderr)
+
     @unittest.skipUnless(
         (REPO_ROOT / "scripts" / "privacy_preflight.py").exists(),
         "scripts/privacy_preflight.py not present yet",

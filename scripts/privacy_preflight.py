@@ -18,6 +18,13 @@ piped text (this is what ``scripts/hooks/guard_write.py`` uses via
 ``scan_text_for_path``). See ``load_allowlist``, ``find_config`` and
 ``allowed_findings`` for the public helpers; an invalid allowlist file fails
 the whole run (status ``error``, exit 1) rather than being silently ignored.
+
+A binary file (a PDF, an office document, an image, or anything holding a NUL
+byte) cannot be scanned as text. It is reported as ``unscanned``, never as a
+pass: the run exits ``3`` unless ``--allow-unscanned`` is given. The ingest
+workflow scans such a source's extracted text instead (``raw_move.py admit
+--extracted-text``); the git hook and CI, which cannot extract text, pass
+``--allow-unscanned``.
 """
 
 from __future__ import annotations
@@ -196,7 +203,7 @@ MULTILINE_REASON_CODES = {
     "exfiltration-instruction",
 }
 
-# File extensions treated as binary; never blocked, always skipped.
+# File extensions treated as binary: never scanned, reported as "unscanned".
 BINARY_EXTENSIONS = {
     ".png",
     ".jpg",
@@ -283,13 +290,18 @@ def is_binary_bytes(raw: bytes) -> bool:
     return b"\x00" in raw[:8192]
 
 
+def unscanned_record(path: str) -> dict[str, object]:
+    """The record for a binary file: its text was not scanned, so it did not pass."""
+    return {"path": path, "status": "unscanned", "reason": "binary", "findings": []}
+
+
 def scan_file(path: str) -> dict[str, object]:
     """Scan a single file path (or STDIN_LABEL to mean pre-read stdin content is unsupported here).
 
     Returns a per-file record: {"path": ..., "status": ..., "findings": [...], "source": {...}?}.
     """
     if is_binary_path(Path(path)):
-        return {"path": path, "status": "skipped", "findings": []}
+        return unscanned_record(path)
     try:
         raw = Path(path).read_bytes()
     except OSError:
@@ -308,11 +320,8 @@ def read_staged(path: str) -> Optional[bytes]:
 
 def scan_bytes(raw: bytes, path: str) -> dict[str, object]:
     """Scan ``raw`` as the content of ``path``: the work of :func:`scan_file` after reading."""
-    if is_binary_path(Path(path)):
-        return {"path": path, "status": "skipped", "findings": []}
-
-    if is_binary_bytes(raw):
-        return {"path": path, "status": "skipped", "findings": []}
+    if is_binary_path(Path(path)) or is_binary_bytes(raw):
+        return unscanned_record(path)
 
     try:
         text = raw.decode("utf-8")
@@ -625,12 +634,14 @@ def _discover_allowlist(args: argparse.Namespace) -> tuple[Path, Optional[dict]]
     return config_dir, load_allowlist(allowlist_path)
 
 
-def overall_status(records: list[dict[str, object]]) -> str:
+def overall_status(records: list[dict[str, object]], allow_unscanned: bool = False) -> str:
     statuses = {record["status"] for record in records}
     if "blocked" in statuses:
         return "blocked"
     if "error" in statuses:
         return "error"
+    if "unscanned" in statuses and not allow_unscanned:
+        return "unscanned"
     return "pass"
 
 
@@ -639,17 +650,22 @@ def render_json(overall: str, records: list[dict[str, object]]) -> str:
     return json.dumps(payload, ensure_ascii=False, sort_keys=True)
 
 
-def render_text(overall: str, records: list[dict[str, object]], quiet: bool) -> str:
+def render_text(
+    overall: str, records: list[dict[str, object]], quiet: bool, allow_unscanned: bool = False
+) -> str:
     lines: list[str] = []
     if not quiet:
         lines.append(f"privacy preflight: {overall}")
+    shown = ("blocked", "error") if allow_unscanned else ("blocked", "error", "unscanned")
     for record in records:
         status = record["status"]
-        if quiet and status not in ("blocked", "error"):
+        if quiet and status not in shown:
             continue
         allowed = record.get("allowed") or []
         if status == "pass" and allowed:
             lines.append(f"- {record['path']}: pass ({len(allowed)} allowed by allowlist)")
+        elif status == "unscanned":
+            lines.append(f"- {record['path']}: unscanned (binary; scan its extracted text instead)")
         else:
             lines.append(f"- {record['path']}: {status}")
         if status == "blocked":
@@ -667,7 +683,9 @@ def main(argv: list[str] | None = None) -> int:
             "An owner-approved allowlist (wiki.config.json's privacy.allowlist, or --allowlist) "
             "can suppress one recorded finding for one file once its exact sha256 and reason "
             "code are on record; any other change to the file re-blocks it. Use --no-allowlist "
-            "to ignore it, e.g. for a CI audit run."
+            "to ignore it, e.g. for a CI audit run. A binary file cannot be scanned: it is "
+            "reported as unscanned and the run exits 3, unless --allow-unscanned is given. "
+            "Exit codes: 0 pass, 2 blocked, 3 unscanned, 1 error."
         )
     )
     parser.add_argument("files", nargs="*", help="File paths to scan.")
@@ -690,6 +708,11 @@ def main(argv: list[str] | None = None) -> int:
         "--no-allowlist",
         action="store_true",
         help="Ignore any allowlist, configured or explicit (e.g. for CI auditing).",
+    )
+    parser.add_argument(
+        "--allow-unscanned",
+        action="store_true",
+        help="Let binary files that cannot be scanned pass (the git hook and CI). Without it they exit 3.",
     )
     parser.add_argument(
         "--path-hint",
@@ -735,12 +758,12 @@ def main(argv: list[str] | None = None) -> int:
     if not records:
         parser.error("no input: provide at least one FILE or use --stdin")
 
-    overall = overall_status(records)
+    overall = overall_status(records, args.allow_unscanned)
 
     if args.format == "json":
         print(render_json(overall, records))
     else:
-        output = render_text(overall, records, args.quiet)
+        output = render_text(overall, records, args.quiet, args.allow_unscanned)
         if output:
             print(output)
 
@@ -748,6 +771,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if overall == "error":
         return 1
+    if overall == "unscanned":
+        return 3
     return 0
 
 

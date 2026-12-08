@@ -4,6 +4,14 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+Upgrading a copy from 0.2.5: copy `scripts/`, `.claude/`, `tests/`, `docs/` and `.github/workflows/checks.yml` over your own. No schema or page change. Lint may now report links it used to accept (see below).
+
+- Fix: a transcript with CRLF line endings could never pass `validate_privacy_ledger.py`. It hashed the source after turning CRLF into LF, while the ledger binds to the hash `privacy_preflight.py` takes of the exact bytes, so ingest looped on a `source-sha256` error. The validator now hashes the bytes as they are.
+- Fix: the pre-commit hook and CI scanned only added and modified wiki files, so a file renamed or copied with new content (`R`/`C` in git) went unscanned. They now scan those too, under the new path.
+- Fix: a binary source (PDF, office document, image) passed `privacy_preflight.py` as `pass`, exit `0`, without its text being read, and `raw_move.py admit` moved it into `raw/`. The scanner now reports it as `unscanned`, exit `3`; `raw_move.py admit` refuses it unless `--extracted-text .staging/<file>.txt` names its text, which is scanned in its place (an allowlist entry for it uses that text's sha256). The git hook and CI, which cannot extract text, pass the new `--allow-unscanned`. The `wiki-ingest` skill and `docs/privacy.md` describe the step.
+- Fix: lint accepted a bare `[[slug]]` that matched any file's name under the wiki, including a raw source or a template, and ingest names a raw file and its source page alike, so a link to a deleted or renamed source page was never reported. A bare slug now resolves only to a content page; other files resolve by their wiki-relative path (`[[raw/<file>]]`), and attachments also by file name with its extension.
+- `raw_move.py admit` refuses `.` as a destination name instead of crashing.
+
 ## 0.2.5 — 2026-12-07
 
 Upgrading a copy from 0.2.4: copy `scripts/`, `.claude/`, `tests/` and `docs/` over your own. No schema or page change. A copy that extended `CHANGE_CUES` for another language can drop that line from `CUSTOMIZATIONS.md`.

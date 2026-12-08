@@ -570,15 +570,24 @@ def discover_target_documents(wiki_root: Path) -> tuple:
     return tuple(sorted(paths, key=lambda path: _relative(wiki_root, path)))
 
 
-def _target_keys(wiki_root: Path, documents: tuple) -> set:
+def _target_keys(wiki_root: Path, documents: tuple, pages: tuple = ()) -> set:
+    """The link targets that resolve.
+
+    Every file answers to its wiki-relative path, with or without ``.md``, and a
+    file that is not Markdown (an attachment) also to its file name. Only a
+    content page answers to its bare slug: a raw source or a template that
+    shares a page's stem (ingest names both ``<slug>``) must not make a link to
+    a deleted or renamed page look valid.
+    """
     keys = set()
     for path in documents:
         relative = _relative(wiki_root, path)
         keys.add(relative)
-        keys.add(path.name)
         if path.suffix.casefold() == ".md":
             keys.add(relative[:-3])
-            keys.add(path.stem)
+        else:
+            keys.add(path.name)
+    keys.update(page.slug for page in pages)
     return keys
 
 
@@ -601,7 +610,7 @@ def build_report(wiki_root: Path, config: dict, today: date) -> dict:
     pages = discover_content_pages(wiki_root, config)
     index_documents = discover_index_documents(wiki_root, config)
     target_documents = discover_target_documents(wiki_root)
-    target_keys = _target_keys(wiki_root, target_documents)
+    target_keys = _target_keys(wiki_root, target_documents, pages)
 
     counts = {dirname: 0 for dirname in config["page_families"]}
     for page in pages:
