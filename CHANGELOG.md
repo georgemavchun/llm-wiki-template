@@ -4,6 +4,8 @@ All notable changes to the template. Copies record their own deviations in `CUST
 
 ## Unreleased
 
+## 0.2.6 — 2026-12-09
+
 Upgrading a copy from 0.2.5: copy `scripts/`, `.claude/`, `tests/`, `docs/` and `.github/workflows/checks.yml` over your own. No schema or page change. Lint may now report links it used to accept (see below).
 
 - Fix: a transcript with CRLF line endings could never pass `validate_privacy_ledger.py`. It hashed the source after turning CRLF into LF, while the ledger binds to the hash `privacy_preflight.py` takes of the exact bytes, so ingest looped on a `source-sha256` error. The validator now hashes the bytes as they are.
